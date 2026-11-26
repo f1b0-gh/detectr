@@ -1,3 +1,10 @@
+---
+type: reference
+title: Normalizr event projection
+description: Project accepted Normalizr slices into bounded Detectr batches with explicit timestamp precision.
+status: stable
+---
+
 # From Normalizr output to Detectr events
 
 `detectr project PLAN INPUT ACCEPTED_SHA256 EVALUATED_AT` converts a bounded,
@@ -93,9 +100,9 @@ and persists the batch/receipt together before downstream work.
 The library equivalents are `ProjectionPlan::admit`,
 `RetainedNormalizedInput::admit` and `project_events`. They have no network or
 storage effects. All inputs and outputs are bounded to 2 MiB with the shared JSON
-limits; the result reserves one byte for the CLI framing newline. A slice allows 256 rows. Plans allow 16 profiles, 126 bindings per profile
-and 512 bindings total. The two reserved fields bring an event to at most 128
-fields. Aliases cannot start with `detectr.`. Alias expansion is bounded before
+limits; the result reserves one byte for the CLI framing newline. A slice allows
+256 rows. Plans allow 16 profiles, 126 bindings per profile and 512 bindings total.
+The two reserved fields bring an event to at most 128 fields. Aliases cannot start with `detectr.`. Alias expansion is bounded before
 copying values; oversized results fail without returning a partial prefix.
 
 ## Try the fixture
@@ -113,25 +120,18 @@ placeholder source/schema pins; it exercises projection, not a verified live
 Normalizr publication or production Pipelinr integration. Those integrations must
 supply authenticated metadata and the real schema digest.
 
-## Retained producer qualification
+## Handoff regression fixture
 
-`tests/normalizr_handoff.rs` replays a real Normalizr schema-v3 JSONL publication
-of its nine synthetic profile goldens. The checked-in fixture preserves the
-original receipt, input, layout, outcomes and accepted events with their hashes;
-it does not require the original machine paths or a private evidence directory.
+[`tests/fixtures/normalizr-v3`](../tests/fixtures/normalizr-v3/README.md) retains a
+Normalizr schema-v3 JSONL publication containing synthetic profile records.
+`tests/normalizr_handoff.rs` verifies artifact pins and ordered payload/outcome
+association, then exercises projection, Sigma matching, streaming correlations,
+IOC matching and a process-access decision with synthetic evidence.
 
-The fixture exercises projection into actual Sigma matching, a streaming
-correlation across explicitly mapped Sysmon/Zeek connection profiles, direct IP
-IOC alerts and feed retraction/replay. It also exercises a process-access decision
-whose binary hash comes from separately labelled synthetic process evidence.
-Process creation requests no enrichment. Original occurrence IDs, native integer
-fields, canonical timestamps and the selected precision policy are checked.
-
-Run it with `cargo test --locked --test normalizr_handoff` after configuring an
-owned temporary build directory. This is a replay qualification of the component
-handoff. It does not re-run Normalizr, read Parquet, authenticate a live source,
-commit a checkpoint through Pipelinr or establish detection accuracy on real
-incidents. The host still owns the verification and acceptance steps above.
+Run `cargo test --locked --test normalizr_handoff` with an owned temporary build
+directory configured. The test replays retained artifacts; the host must still
+verify and accept each actual source publication. It does not re-run Normalizr,
+read Parquet, authenticate a live source or commit a Pipelinr checkpoint.
 
 ## Source adapters
 

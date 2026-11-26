@@ -201,7 +201,7 @@ def execute(args, run):
         run.command('python', [sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_*support.py'])
         run.command('triage-contracts', [sys.executable, '-m', 'unittest', 'discover', '-s', 'adapters/triage/tests', '-p', 'test_host.py'])
         run.command('triage-fmt', ['cargo', 'fmt', '--manifest-path', ROOT / 'triage-guest/Cargo.toml', '--check'])
-        for suite in ['test_validation.py', 'test_fixture_discovery.py', 'test_prepare_runtime_specs.py', 'test_validation_stages.py', 'test_conformance_report.py']:
+        for suite in ['test_validation.py', 'test_fixture_discovery.py', 'test_build_spec_component.py', 'test_validation_stages.py', 'test_conformance_report.py']:
             run.command(suite[:-3].replace('_','-'), [sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', suite])
         run.command('clippy', cargo + ['clippy'] + locked + ['--all-targets', '--no-deps', '--', '-D', 'warnings'])
     elif args.profile == 'features':

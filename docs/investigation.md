@@ -1,10 +1,16 @@
+---
+type: reference
+title: Process-to-binary evidence
+description: Derive a binary evidence request from validated process provenance.
+status: stable
+---
+
 # A process-to-binary evidence pivot
 
 A process-access event can identify the accessing process without carrying its
 binary hash. Detectr can request process provenance first, then use a validated
-hash from that proof to request binary evidence. This preserves the useful part of
-Detect's LSASS enrichment experiment: ask for the facts this detection needs,
-with each lookup tied to the identity established by the previous evidence.
+hash from that proof to request binary evidence. Each lookup is tied to the
+identity established by the previous evidence.
 
 This is a finite, explicit one-hop dependency. It does not run provider calls,
 retry loops, a graph engine or an investigation scheduler. Pipelinr acquires and
@@ -24,11 +30,11 @@ A field-bound process check and a derived binary check share the same rule ID:
 ]
 ```
 
-Each check must supply exactly one of `subject_field` or `subject_from`. The new
+Each check must supply exactly one of `subject_field` or `subject_from`. The derived
 selector is allowed only for hash-reputation checks. It must name exactly one
 field-bound process-provenance check on the same rule. Unknown sources, ambiguous
 parents, cycles and arbitrary derived expressions are refused at package admission.
-Existing field-based JSON packages remain valid. Rust `Check.subject_field` is now
+Field-based JSON packages remain valid. Rust `Check.subject_field` is
 `Option<String>`, alongside `Option<SubjectFrom>`; select one when constructing it.
 The package remains bounded to eight checks.
 
@@ -68,12 +74,15 @@ parent evidence produces explicit uncertainty. `missing_subjects` uses
 `derived:process_sha256:<source>` for an unresolved derived identity. Requesting
 the same unavailable snapshot repeatedly is not a recovery strategy.
 
-The shared derivation is available through `assess`, `assess_sql` and
-`assess_stream`. SQL retains the original exact event timestamp and uses the
-existing seconds-based evidence intervals. Streaming correlations apply the
+The shared derivation is available through `assess`, `MatchAssessmentInput::assess`,
+`assess_sql`, `assess_sql_correlation` and `assess_stream`. The SQL APIs require the
+`sql` feature. SQL retains the original exact event timestamp and uses
+seconds-based evidence intervals. Streaming and SQL correlations apply the
 check to each participating event, including each event's applicability time.
 Equal requests deduplicate; different event times remain distinct. Roots and
-children share the same 256-request aggregate cap, with existing byte limits.
+children share the same 256-request aggregate cap, with the encoded byte limits.
+Single-event assessment accepts at most eight supplied resolutions; correlation
+assessment accepts at most 256.
 An overflow refuses the whole result, without a partial request prefix.
 
 ## Guarded decisions
@@ -82,11 +91,12 @@ Use `approved_diagnostic_process_v1` for the explicit reviewed diagnostic except
 with a derived binary subject. It requires the same four obligations as
 `approved_diagnostic_v1`: process provenance, asset criticality, diagnostic binary
 approval and exact occurrence authorization. The original profile remains
-field-bound; the new profile requires the process-to-hash selector. Both retain
+field-bound; the process-derived profile requires the process-to-hash selector. Both retain
 the limits and deployment assumptions in [guarded decisions](decisions.md).
 
-`decide`, `decide_sql` and `decide_stream` resolve the two levels from the supplied
-full retained snapshots. They preserve source pins and per-obligation request and
+`decide`, `decide_match`, `decide_sql`, `decide_sql_correlation` and `decide_stream`
+resolve the two levels from the supplied full retained snapshots. They preserve
+source pins and per-obligation request and
 record citations for both the process proof and binary approval. No external
 acquisition occurs inside these calls. Draft or expired review stops before
 resolution; contradictory obligations stop further acquisition requests.
@@ -98,7 +108,7 @@ accuracy claim and no automatic rule or policy promotion.
 Run the controlled example:
 
 ```sh
-cargo run --locked --example process_pivot
+cargo run --locked -p detectr --example process_pivot
 ```
 
 Configure an owned temporary build directory first, as described in the README.

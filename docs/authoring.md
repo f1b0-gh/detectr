@@ -1,3 +1,10 @@
+---
+type: reference
+title: Package authoring
+description: Build admitted packages from Sigma rules, evidence checks and reviewed guidance.
+status: stable
+---
+
 # Write a detection package
 
 Edit a small `detection.yml` and ordinary Sigma files. Detectr assembles the
@@ -175,7 +182,8 @@ merge keys, nonfinite numbers, custom tags and multiple documents. These authori
 replace RSigma's parser for rule files. Existing runtime contract limits,
 including eight checks and sixteen guide bindings, also apply.
 
-This recovers the original Detect package's readable files while retaining
-Detectr's closed evidence and decision contracts. It does not restore old
-`stages`, `use`, CEL decisions, tool grants or an agent executor. Pipelinr owns
-orchestration; optional Kumo advice remains a separate planned capability.
+The authoring format is a closed declaration of rules, evidence checks, guidance,
+policies and optional reviewed examples. It does not execute guide instructions,
+provide a task graph or grant tool access. Optional [Kumo advice](advice.md) uses
+separate accepted inputs; [agentic triage](agentic-triage.md) has its own mandatory
+WASI 0.3 boundary. Pipelinr owns task orchestration.

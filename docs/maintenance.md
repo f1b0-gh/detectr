@@ -1,6 +1,15 @@
+---
+type: reference
+title: Maintenance and validation
+description: Build and inspect Detectr components and run checks appropriate to a change.
+status: stable
+---
+
 # Maintaining Detectr
 
-Detectr remains one Rust crate and a finite worker. Pipelinr owns scheduling,
+The native `detectr` crate is the finite detection worker. Two small companion
+crates have separate execution boundaries: `spec-guest` qualifies the shared
+guard, and `triage-guest` runs optional agentic triage in WASI 0.3. Pipelinr owns scheduling,
 retries, custody and replay. The code is grouped by responsibility so a change to
 package editing, publication or a detection backend can be reviewed in its own module.
 
@@ -14,7 +23,7 @@ package editing, publication or a detection backend can be reviewed in its own m
 | `contracts`, `limits` | Validated digests, distinct occurrence/representation identities, timestamp units and finite limits |
 | `diagnostics`, `inspection` | Safe diagnostic views and inspection of admitted packages |
 | `tooling` | Optional package authoring and qualification report association; manifest, source loader and assembly have separate modules |
-| `specification` | Bounded observation functions also used by the specification guest |
+| `specification` | Native scenario observations and the guard-only qualification view |
 
 With `publication` enabled, `detectr::storage` remains an alias of
 `detectr::publication`, so consumers can adopt the new name independently.
@@ -29,7 +38,8 @@ extensible. Public stored-event fields remain strings.
 signed timestamps; conversion to nonnegative evidence time is checked. Nanoseconds
 floor towards negative infinity when converted to storage microseconds. The exact
 event instant is checked against the evaluation instant before rounding to seconds.
-Existing public request fields and wire formats remain unchanged.
+Select timestamp units through the declared batch/projection/stream format;
+version 2 preserves nanoseconds at admission and refuses fractional native execution.
 
 Generic artifact helpers are accessed through `contracts::codec`, which reuses
 the maintained bounded codec. Evidence types remain owned by Enrichr. Rust-owned
@@ -46,7 +56,7 @@ the prepared query. Publication never chooses the detection corpus.
 
 | Cargo features | Available worker and CLI |
 | --- | --- |
-| `--no-default-features` | Matching, IOC, finite streaming, projection, decisions and specification observations |
+| `--no-default-features` | Matching, IOC, finite streaming, projection, evidence/decisions, guides, advice preparation/checking and native specification observations |
 | `--no-default-features --features authoring` | Core plus package building and qualification |
 | `--no-default-features --features sql` | Core plus SQL preparation and result handling |
 | `--no-default-features --features publication` | Core plus table/partition contracts and the `publication-plan` binary |
@@ -79,8 +89,8 @@ a parent under `/tmp/detectr` for direct Cargo invocations.
 
 | Profile | Checks |
 | --- | --- |
-| `quick` | Package formatting, default Rust tests, Python tooling tests without services, strict Clippy |
-| `features` | Tests and strict Clippy for core, authoring, SQL, publication and default builds; native compilation of the specification guest |
+| `quick` | Native package formatting/tests/strict Clippy, Python tooling and triage-host contract tests without services, triage guest formatting |
+| `features` | Tests and strict Clippy for core, authoring, SQL, publication and default builds; native compilation of the guard qualification guest; triage guest native tests and strict Clippy |
 | `lo-spec` | Real verifier execution, native parity and negative qualification controls |
 | `integration` | A selected owned Iceberg campaign: `storage`, `corpus`, `roles` or `conformance`, plus Python table-contract tests |
 
@@ -92,15 +102,21 @@ python3 scripts/validate.py lo-spec --evidence local/validation/spec-01 \
   --detectr /absolute/path/detectr --lo-spec /absolute/path/lo-spec \
   --worker /absolute/path/worker --assets /absolute/path/assets
 
-# Invoke inside the owned Antalya/Iceberg fixture described in storage.md.
-python3 scripts/validate.py integration --campaign storage \
-  --evidence local/validation/storage-01 --data-budget-bytes 1000000000 \
-  --publication-binary /absolute/path/publication-plan \
-  --test-binary /absolute/path/storage_iceberg_live-test
+# From Detectr's root, nest the owned fixtures around the validation command.
+python3 ../antalya-rs/scripts/fixture.py \
+  python3 ../rsigma-antalya/rsigma-antalya-runner/scripts/iceberg_fixture.py \
+  python3 scripts/validate.py integration --campaign storage \
+    --evidence local/validation/storage-01 --data-budget-bytes 1000000000 \
+    --publication-binary /absolute/path/publication-plan \
+    --test-binary /absolute/path/storage_iceberg_live-test
 ```
 
-Integration uses the caller's Python environment with PyArrow and PyIceberg,
-`ANTALYA_TEST_CONTAINER` and `RSIGMA_ICEBERG_CATALOG_URL`. The test binary must be
+Integration needs Docker, the provisioned pinned fixture images, and the caller's
+Python environment with PyArrow and PyIceberg. The nested fixture drivers supply
+`ANTALYA_TEST_CONTAINER`, `ANTALYA_TEST_URL`, `ANTALYA_TEST_TOKEN` and
+`RSIGMA_ICEBERG_CATALOG_URL`; do not point this campaign at shared production
+services. See the [runner fixture instructions](../../rsigma-antalya/rsigma-antalya-runner/README.md)
+for the current fixture prerequisites. The test binary must be
 built for the selected campaign (`sql_corpus_live`, `sql_roles_live` or `conformance_live` for the other
 campaigns). The fixture driver owns service cleanup. The configurable 1 GB default is a
 fixture-data budget, including the fixture warehouse; compiler output is additional.
@@ -118,7 +134,7 @@ tool hashes and Cargo/Rust versions. A change in bound inputs fails the run even
 when a command was reused. This is evidence of local inputs, not a reproducible
 container or an attestation of remote service identity. Fixture receipts retain
 remote query/source bindings. Native guest compilation remains distinct from
-actual LO/WASI execution.
+actual lo-spec component execution or the WASI 0.3 triage sandbox tests.
 
 `--build-budget-bytes` optionally rejects excessive target size **between commands**;
 it is not a filesystem quota. `--evidence-budget-bytes` defaults to 16 MiB and
@@ -126,6 +142,26 @@ covers copied reports/logs plus the provenance summary. Evidence overflow preser
 the owned run for diagnosis. The separate `--data-budget-bytes` defaults to
 1,000,000,000 bytes and is enforced by the selected fixture campaign. These budgets
 do not limit Docker images, provisioned tools or transient compiler allocations.
+
+## Separate agentic qualification
+
+The native feature matrix does not install or execute Wasmtime, Kumo or a GPU.
+Run the [triage guest and host checks](agentic-triage.md#build-and-qualification)
+with explicitly provisioned artifacts to qualify the mandatory WASI 0.3 boundary.
+Run the [Kumo adapter tests](../adapters/kumo/README.md) without model dependencies;
+real CPU/GPU inference requires its own accepted deployment and assets.
+
+The lo-spec guard component verifies evidence/decision logic without Sigma
+matching. Full matching, streaming and IOC scenario profiles run natively; see
+[scenario observations](specification-profiles.md). Report readers preserve
+accepted evidence identities; they do not qualify a different executable.
+
+A prose-only change needs reference/command checks. Tooling changes need their
+focused Python tests; Rust changes need tests and strict Clippy for the affected
+package. The full `quick` profile above builds native SQL dependencies too. Record
+an interrupted or unrun profile explicitly instead of relabelling focused checks
+as a complete suite. Keep fixtures, compiler output and external services within
+separate budgets and remove only owned temporary files after retaining evidence.
 
 ## Inspect a deployment
 

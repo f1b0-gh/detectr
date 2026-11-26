@@ -1,3 +1,10 @@
+---
+type: reference
+title: Optional process advice
+description: Prepare and validate bounded Kumo requests and responses without decision authority.
+status: stable
+---
+
 # Optional process advice
 
 Here, **Kumo** means the pretrained **Kumo Tabular** model exposed by NVIDIA's
@@ -171,8 +178,7 @@ aliases or hidden leakage in a training dataset.
 
 ## Feature recipe
 
-`process_summary_v1` adapts the numerical process summaries from the old Detect
-experiment, with an explicitly different missing-value policy:
+`process_summary_v1` projects the following observed numerical features:
 
 | Column | Meaning |
 | --- | --- |
@@ -244,10 +250,10 @@ structured failures. The host supplies memory, execution and network isolation.
 Retain the exact request and response bytes before accepting their digests. Replay
 uses `advice-check` on those artifacts without calling the worker again. A new
 inference is a new execution, even with identical inputs; model scores can differ.
-The new strict response checker rejects legacy unbound result objects. Old
-`advice-request/1` artifacts can still be admitted and sent through wire/2, but
-historical unbound-response replay requires its original worker revision. Never
-wrap an old response in invented binding metadata to make it pass current checks.
+The response checker accepts only bound `detectr.advice-response/2` documents.
+`detectr.advice-request/1` remains supported for admission and wire/2 generation;
+it has no receipt digest. Version-2 requests and results bind the retained receipt.
+An unbound response cannot be made valid by inventing binding metadata.
 
 Pipelinr still needs deployment/task wiring, authorized dispatch, custody and
 failure/replay integration. The worker and Detectr CLI do not implement these
@@ -267,6 +273,5 @@ or incompatible sandboxes fail with no native fallback. Agentic activation uses
 The current reference policy requests one consultation then completes advisory
 work. It never dismisses findings or directly executes a tool.
 
-Historical full-CLI WASI experiments do not define this deployment. The maintained
-triage guest excludes RSigma, and PyTorch is not inside Wasm. Scheduling,
+The triage guest excludes RSigma, and PyTorch is not inside Wasm. Scheduling,
 authorized model dispatch and replay acceptance remain host responsibilities.

@@ -88,7 +88,7 @@ event. Process-to-hash checks derive each event's binary from its own validated
 process proof. Missing, stale or conflicting required evidence cannot support
 dismissal. An accepted digest alone does not authenticate a provider or review.
 
-## Bounds and qualification
+## Bounds and validation
 
 Output keeps the existing 4,096-row and 256-match limits. The upstream scan admits
 at most 4,096 contributions per occurrence. This assessment bridge accepts at most
@@ -96,10 +96,10 @@ at most 4,096 contributions per occurrence. This assessment bridge accepts at mo
 All encoded bundles and aggregate prepared input sets are bounded to 2 MiB and
 the shared JSON parser limits. Exceeding a bound refuses the whole operation.
 
-The local live fixture uses a disposable Antalya server and synthetic source and
-enrichment records. It exercises exact contribution timestamps, repeated references,
-separate process/hash proof and incomplete diagnostic evidence. It also accepts a
-2,000-contribution control and refuses four individually valid occurrences whose
-combined bundle exceeds 2 MiB. Compiler/source
-and provider authority in production remain host responsibilities. This adapter
-does not add Pipelinr integration, live providers or broader investigation policy.
+`tests/sql_live.rs` exercises this adapter against a disposable Antalya server,
+including contribution timestamps, repeated references, process/hash checks and
+encoded bundle limits. Run it with the [SQL fixture command](sql.md#targeted-checks-after-a-detection).
+The [retained continuation fixture](../tests/fixtures/sql-correlation/README.md)
+checks restoration without a database. These tests use synthetic source and
+enrichment records. Production compiler, source and provider authority remain
+host responsibilities.

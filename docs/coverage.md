@@ -1,3 +1,10 @@
+---
+type: reference
+title: Source coverage
+description: Assess host-admitted source completeness and clock uncertainty for finite evaluations.
+status: stable
+---
+
 # Source coverage
 
 `detectr::coverage::assess_coverage(requirements, sources, evaluated_at_us)`
@@ -20,8 +27,8 @@ observations and arithmetic overflow are refusals.
 
 The result retains its exact input digest and evaluation cutoff. It is separate
 from the SQL completion receipt and from a zero-hit result. Up to 64 requirements,
-64 source reports and 64 gaps per report are admitted within the existing encoded
-byte limit. No universal waiting duration is chosen.
+64 source reports and 64 gaps per report are admitted within the 2 MiB encoded
+input limit. No universal waiting duration is chosen.
 
 Pipelinr can use `pipeline::bind_evaluation_coverage` on a pending evaluation draft
 to bind the coverage inventory and policy. `RequireComplete` withholds uncovered
@@ -31,8 +38,8 @@ must retain the report and inventory with the eventual evaluation.
 
 For multi-role SQL, `prepare_sql_roles_covered` derives the expected roles from
 the actual admitted rule bindings. Requirements must name every role, belong to
-the source tenant and cover the full scan interval. Missing requirements are a
-contract refusal; insufficient coverage returns no executable tasks with the
+the source tenant and match the full `[scan_from, to)` interval exactly. Missing
+requirements are a contract refusal; insufficient coverage returns no executable tasks with the
 coverage report. `role_selection_pins` exposes each constituent selection digest
 for Pipelinr’s change-impact dependencies.
 

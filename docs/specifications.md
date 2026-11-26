@@ -1,10 +1,17 @@
+---
+type: reference
+title: Executable guard specifications
+description: Author and associate lo-spec qualification for shared evidence and decision guards.
+status: stable
+---
+
 # Executable specifications
 
 Keep the behavior you expect beside the Sigma rule and its analyst guidance.
 Detectr uses **lo-spec**, maintained in `lo-next/promise`, for Markdown examples,
 setup, tables, reviewed baselines and execution reports.
 
-The first bundle covers LSASS triage: approved diagnostics, missing process or
+The supplied bundle covers LSASS triage: approved diagnostics, missing process or
 binary evidence, expired evidence, the wrong subject, denied activity, an
 unapproved binary and an expired policy review. Expectations include the exact
 requests that remain outstanding. They are authored independently of Detectr's
@@ -117,8 +124,10 @@ directories. After a rule/policy edit, a build can still check the previous
 specification baseline; qualification will refuse its old package/policy pins
 until you prepare and verify the updated examples.
 
-Building the component requires the pinned nightly toolchain, its
-`wasm32-unknown-unknown` target, and `wasm-tools`. `wasip3` is lo-spec's async
+The builder resolves Cargo and Rust through `rustup which`, so a standalone
+Cargo earlier on the shell path cannot select a different compiler. Provision
+`nightly-2026-10-29`, its
+`wasm32-unknown-unknown` target, and `wasm-tools` before building. `wasip3` is lo-spec's async
 component target; this guest uses no WASI filesystem, clock or network imports.
 The build record retains declared local source hashes, the dependency lock and
 component identity. Its exact SHA-256 is also an explicit setup input and expected
@@ -136,12 +145,12 @@ Sigma parsing/matching and package admission are exercised separately by native
 tests and the `detectr spec-observe INPUT` comparison command. The
 [complete scenario profiles](specification-profiles.md) also expose full citations,
 streaming checkpoints and IOC sequences, with independently declared expected
-results. Their optional WASM component has been measured separately; the current
-default worker's artifact, output and fuel limits still prevent its admission.
+results. Run those scenario profiles natively; they are separate from this guard-only
+component and from the [agentic triage sandbox](agentic-triage.md).
 This guard profile does not qualify those scenarios, SQL, live CTI/CMDB providers,
 Kumo or end-to-end delivery. Its narrower scope is recorded in every association.
 
-The first retained profile accepts one `evaluate` async binding and 1–128 WASIp3
+The guard qualification profile accepts one `evaluate` async binding and 1–128 WASIp3
 cases. Specifications are limited to 128 files, 16 MiB overall, 2 MiB per file
 and eight nested directories (at most 256 directory entries, with paths up to
 256 bytes relative to the spec root); symlinks and special files are refused. Each case

@@ -1,12 +1,19 @@
-# Retained SQL correlation input
+---
+type: reference
+title: SQL correlation continuation fixture
+description: Retained contribution input for restoration and structural validation.
+status: stable
+---
 
-`input.json` was emitted by Detectr's SQL evidence adapter after a verified query
-against the disposable pinned Antalya fixture. Two synthetic events each match
-two detections. The four exact contribution references remain; the projection
-contains two distinct events with original microseconds and process fields.
+# SQL correlation continuation fixture
 
-This is a restore/structural-validation regression fixture, not a live database
-reference or proof of production source, compiler or provider authority. The
-fixture deployment's compiler digest is explicitly synthetic. Its table UUID and
-query metadata identify the completed disposable test. Full live qualification
-and source pins are recorded under `local/evidence/sql-evidence/`.
+`input.json` is a `SqlCorrelationAssessmentInput` emitted by the SQL evidence
+adapter using a disposable Antalya source. Two synthetic events each match two
+detections. All four contribution references remain; the projection contains two
+distinct events with their original microsecond timestamps and process fields.
+
+`tests/sql_correlation_input.rs` uses this input for restoration and structural
+validation. The compiler digest is synthetic; table UUID and query metadata are
+retained fixture values. The fixture supplies no production source, compiler or
+provider authority. Live execution checks use `tests/sql_live.rs` and its
+[disposable server command](../../../docs/sql.md#targeted-checks-after-a-detection).

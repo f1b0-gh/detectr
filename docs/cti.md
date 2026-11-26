@@ -11,10 +11,11 @@ Detectr emits an IOC-match alert when an incoming log matches a valid indicator.
 It does not wait for an enrichment service or an assessment decision. Pipelinr
 accepts the result and handles delivery, retries and feed refresh.
 
-Run the version-2 example from the Detectr directory:
+Run the version-2 example from the Detectr directory with an owned temporary build
+directory configured as described in the [README](../README.md):
 
 ```sh
-cargo run --locked -- match-iocs examples/ioc-v2-package.json examples/ioc-v2-snapshot.json examples/ioc-v2-batch.json
+cargo run --locked -p detectr -- match-iocs examples/ioc-v2-package.json examples/ioc-v2-snapshot.json examples/ioc-v2-batch.json
 ```
 
 Two logs are evaluated. One alert contains two contributing assertions: the
@@ -62,6 +63,8 @@ Missing or null bound values count toward `missing_field_values`. For endpoints,
 the counter records one missing binding even if multiple constituent fields are
 absent. Present malformed values refuse the entire batch; there is no partial
 successful receipt. A field absent from a log is not evidence of a negative match.
+When a fresh feed produces no matches, evaluation still returns a successful
+receipt with its processed-event count, coverage state and an empty alert list.
 
 ## Feed validity and retractions
 
@@ -77,7 +80,8 @@ feed may still produce alerts. A stale or not-yet-known feed returns `processed:
 and cannot claim complete coverage. Even a complete no-hit evaluation says
 nothing about threats absent from the admitted feed.
 
-All times use nonnegative Unix seconds. Each indicator must apply to the event
+IOC evaluation accepts `detectr.batch/1`; it rejects the nanosecond `detectr.batch/2`
+format. All IOC times use nonnegative Unix seconds. Each indicator must apply to the event
 in `[applies_from, applies_until)`. At evaluation time it must be younger than
 the package's `max_age`, before its own expiry, and before feed expiry. Retrieval
 time tells when the feed became known; rereading an old assertion never renews

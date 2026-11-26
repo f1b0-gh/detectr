@@ -1,3 +1,10 @@
+---
+type: reference
+title: Native scenario observations
+description: Observe matching, correlation and IOC behavior with independently authored expectations.
+status: stable
+---
+
 # Observe complete detection scenarios
 
 Use `detectr spec-observe INPUT.json` to see exactly what a rule or a supplied IOC
@@ -26,11 +33,11 @@ assertion. All source data is supplied locally; these calls acquire no enrichmen
 | `detectr.stream-spec-case/1` | Full receipts and checkpoints for an explicit sequence of steps |
 | `detectr.ioc-spec-case/1` | Full IOC receipts for explicitly selected, pinned snapshots |
 
-Each new observation binds the exact input bytes and echoes a declared
+Each scenario observation binds the exact input bytes and echoes a declared
 `implementation_sha256`. The examples use a synthetic placeholder. This field
 is not self-attestation: a verifier must independently bind the implementation,
 inputs and expected outcomes before treating an observation as qualification.
-The retained lo-spec guard report does not qualify these new profiles.
+The retained lo-spec guard report does not qualify these scenario profiles.
 
 ## Matching and citations
 
@@ -88,29 +95,18 @@ fields and partial feed coverage.
 
 ## Bounds and execution
 
-The new profiles accept at most 64 KiB of encoded input and return at most 128 KiB
+The scenario profiles accept at most 64 KiB of encoded input and return at most 128 KiB
 of encoded output. Detection cases allow 16 events and eight guards, each with
 eight snapshots, and at most 16 proposal checks within the same byte budget.
 Sequence cases allow 1–16 steps, 16 events per step and 64 events
 in total; IOC cases allow 1–8 snapshots. Runtime package limits still apply.
 An exceeded bound refuses the whole observation.
 
-The CLI executes these profiles natively. The optional `runtime-profiles` guest
-build exposes the same adapters through the existing async component ABI. It
-requires explicit resource selection and its own qualification. With the maintained
-native lo-spec in `lo-next/promise`, select `bounded-analysis-v1`: 4 MiB component,
-64 KiB input, 128 KiB output, 50M fuel and 30 seconds per worker exchange including
-compilation. Standard bindings retain their original limits. Build the runtime
-component in an owned, non-symlink directory under `/tmp/detectr/`:
-
-```sh
-python3 scripts/build-spec-component.py --profile runtime \
-  --component-profile bounded-analysis-v1 --build-dir "$run" --output "$run/component"
-```
-
-Building records source identities and checks the selected artifact size; it does
-not qualify execution. `--measure-only` permits retaining an oversized component
-for investigation. The default build still selects the original guard component.
+The CLI executes these profiles natively. They call the production matcher,
+streaming and IOC APIs with supplied finite inputs. The separate lo-spec
+[guard component](specifications.md) qualifies evidence and decision logic only;
+it does not execute these detection scenarios. The WASI 0.3
+[agentic triage guest](agentic-triage.md) also does not execute detection.
 
 The inventory in `examples/specification-profiles/cases.json` lists 36 cases with
 complete `*.expected.json` results. Their semantic outcomes are explicitly
@@ -125,43 +121,16 @@ The native example test compares complete results, including citations and state
 It canonicalizes the JSON input first, so its input digest differs from a direct
 CLI call on the indented example file.
 
-To prepare these expectations as a **lo-spec draft**, use a previously measured
-runtime component directory and a new output directory:
+## Accepted report association
 
-```sh
-python3 scripts/prepare-runtime-specs.py --component "$run/component" \
-  --output "$run/runtime-specs"
-```
+The `authoring` feature also retains `runtime-inventory` and `qualify-runtime` for
+independently accepted `detectr.runtime-specification/1` evidence bundles. These
+are read-only custody checks, not a component builder or an alternative detection
+engine. Use native scenario tests for the current implementation. An accepted
+component/report identity does not transfer to native code or to the triage guest.
 
-This writes standard lo-spec Markdown and binding files; it uses no additional
-Markdown interpreter and never calls Detectr to generate expected results.
-The draft uses the same case inventory as native testing and refuses an inventory
-that omits a retained expected-result file. It updates only the declared
-implementation identity and exact input digest.
-It verifies the component and dependency lock against their build record before
-writing. It also retains `references/cases.json`, containing the exact expanded
-cases and source locations used for baseline coverage and input association.
-The Markdown uses sorted JSON object keys so lo-spec sends the exact compact
-input bytes covered by the expected input hash.
-It does not accept a baseline or verify a case. The runtime binding explicitly
-selects `component_profile: "bounded-analysis-v1"`; lo-spec execution must
-independently approve that profile. The default worker limits remain unchanged.
+Inventory the complete retained specs directory:
 
-## Associate a runtime report
-
-Review the generated expectations, record the baseline, and run them through
-the maintained native lo-spec and its matching worker. Build the worker with
-optimization (`cargo build --release -p lo-executor --bin lo-executor-worker`
-in `lo-next/promise`): cold component compilation shares the exchange deadline.
-
-```sh
-lo-spec baseline "$specs" --component-profile bounded-analysis-v1
-lo-spec check "$specs" --component-profile bounded-analysis-v1
-lo-spec verify "$specs" --target wasip3 --component-profile bounded-analysis-v1 \
-  --worker /path/to/lo-executor-worker --evidence "$run/evidence"
-```
-
-Then inventory the complete retained specs directory:
 
 ```sh
 detectr runtime-inventory "$specs" > "$run/runtime-inventory.json"
@@ -194,7 +163,6 @@ is Detectr's retained-evidence bound, independent of lo-spec's execution limits.
 
 The receipt covers the retained observations. Accepted hashes bind bytes; they
 do not authenticate the verifier, authorize deployment or establish hermetic
-build provenance. The implementation record retains the component's historical
-source identity; changing this host association code does not relabel that
-component as a new build. The existing `qualify` command retains its original
+build provenance. The implementation record binds the component's exact source identity; a
+change to this association code does not relabel the component as a new build. The existing `qualify` command retains its original
 guard-only contract.

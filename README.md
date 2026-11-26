@@ -1,3 +1,10 @@
+---
+type: reference
+title: Detectr
+description: Native detection, evidence-backed assessment and optional sandboxed triage.
+status: stable
+---
+
 # Detectr
 
 Detectr is a finite Rust worker for **detection and evidence-backed assessment**.
@@ -22,6 +29,8 @@ low model score cannot dismiss the finding.
 | Evidence-backed escalation and dismissal policies | [Guarded decisions](docs/decisions.md) |
 | Sigma packages, analyst expertise and executable examples | [Authoring](docs/authoring.md), [guides](docs/guidance.md), [lo-spec](docs/specifications.md) |
 | Normalized/raw data contracts and source coverage checks | [Projection](docs/projection.md), [storage](docs/storage.md), [coverage](docs/coverage.md) |
+
+[All documentation](docs/README.md) covers the current components, formats and commands.
 
 **Enrichment follows the detection.** Packages declare the facts, subjects,
 sources and maximum ages they need. Detectr requests missing evidence, validates

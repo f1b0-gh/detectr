@@ -8,11 +8,12 @@ status: stable
 # Guarded decisions
 
 Sigma matching identifies a signal. A reviewed decision policy interprets its
-retained evidence. Baseline `assess`, `assess_sql` and `assess_stream` remain
-conservative: they request context, escalate or report uncertainty. They never
-dismiss. The separate `decide`, `decide_sql`, `decide_stream` and
-`decide_sql_correlation` functions apply
-the explicit profiles below after validating the original match/input.
+retained evidence. Baseline `assess`, `MatchAssessmentInput::assess`, `assess_sql`,
+`assess_sql_correlation` and `assess_stream` remain conservative: they request
+context, escalate or report uncertainty. They never dismiss. The separate
+`decide`, `decide_match`, `decide_sql`, `decide_stream` and
+`decide_sql_correlation` functions apply the explicit profiles below after
+validating the original match/input. SQL entry points require the `sql` feature.
 
 Pipelinr authenticates and admits the package, policy review and source authorities.
 Detectr checks their domain meaning. A policy hash or an authored `reviewed` label
@@ -27,7 +28,7 @@ or incident closure. IOC alerts and checkpoint acceptance do not wait for it.
 | `approved_diagnostic_v1` | Exactly the four roles below, with event-field subjects | Dismissal only when every obligation is supported under current review |
 | `approved_diagnostic_process_v1` | Same four roles, with binary hash derived from validated process proof | Same guarded exception; explicit [process-to-binary pivot](investigation.md) |
 
-The diagnostic profile retains the old Detect LSASS example as a bounded exception.
+The diagnostic profiles implement a bounded exception for approved diagnostic use.
 It does not infer benign intent from authorization or establish production accuracy.
 The deployment reviewer must decide whether the exception and source meanings are
 suitable for the exact pinned detection package.
@@ -88,10 +89,13 @@ work; replay uses original policy, source versions and evaluation time.
 
 ## Results and proposal verification
 
-The three decision entry points take the same match/input types as their assessment
-counterparts, followed by `&policy` and the retained sources. Correlations require
-all obligations for every distinct participating event. SQL detection assessment retains exact input
-lineage; only Enrichr interval checks use the existing seconds conversion.
+`decide` takes the package, batch and observation, then `&policy` and retained
+sources. `decide_match` reuses a prepared or restored `MatchAssessmentInput`
+without rerunning Sigma. `decide_sql`, `decide_stream` and
+`decide_sql_correlation` take their respective admitted assessment input, then
+`&policy` and retained sources. Correlations require all obligations for every
+distinct participating event. SQL detection assessment retains exact input
+lineage; only Enrichr interval checks use the seconds conversion.
 
 `GuardedDecision` is immutable and serializable. It contains the disposition/reason,
 input/package/policy pins, original cutoff, event identities, exact source selection,
@@ -104,7 +108,7 @@ Recompute the guard from the original accepted inputs, then call
 `guarded.verify_proposal(proposed_bytes)`. It requires the exact bounded output,
 including citations and disposition. An altered policy pin, omitted obligation,
 substituted negative snapshot or model-proposed dismissal is refused. Optional
-future model advice cannot supply source facts or bypass this verification.
+[model advice](advice.md) cannot supply source facts or bypass this verification.
 
 At most eight source snapshots and 2 MiB of aggregate original snapshot bytes are
 admitted. Lookups are bounded to 256 distinct requests; retained resolution bytes,
@@ -115,7 +119,7 @@ truncation or supported dismissal.
 Run the controlled local example with an owned temporary build directory configured:
 
 ```sh
-cargo run --locked --example guarded_decision
+cargo run --locked -p detectr --example guarded_decision
 ```
 
 It uses synthetic review/source artifacts, exercises real Sigma matching, and

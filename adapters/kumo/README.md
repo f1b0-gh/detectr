@@ -1,3 +1,10 @@
+---
+type: reference
+title: Kumo inference worker
+description: Run a finite native model service with accepted local weights and deployment identity.
+status: stable
+---
+
 # Optional Kumo worker
 
 This native inference service does not execute agent tools. Agentic callers use
@@ -88,10 +95,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s adapters/kumo/tests -v
 These tests inject inference at the optional dependency boundary. Actual CPU/GPU
 execution requires separately provisioned assets and its own qualification.
 
-Live qualification exercised CPU/small and CUDA/large on an NVIDIA L4 node with
-32 synthetic context rows and three queries. Rust prepared the requests from
-retained native matches, validated the bound replies and replayed the saved
-responses without inference. CPU ran without GPU devices; both runs used private
-network namespaces, read-only weights, 4 GiB memory ceilings and 128 MiB private
-scratch. This qualifies the exercised integration, not cyber detection accuracy
-or throughput.
+The qualified inference profiles are CPU/small and CUDA/large with SDM 0.2.1.
+This is integration qualification, not evidence of cyber detection accuracy,
+calibration or throughput. Changes to the model, software or deployment require
+separate qualification; version 0.3 is not silently substituted for the pinned SDK.

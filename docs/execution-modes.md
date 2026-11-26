@@ -20,10 +20,19 @@ qualification and execution identities.
 | Both needs | Independent local streaming and central SQL tasks |
 | Compare one detection across adapters | Host-controlled primary and shadow tasks with separate expected results |
 
-Use `run_stream` or `detectr stream` for streaming and `prepare_sql`,
-`prepare_sql_selected` or `prepare_sql_roles` for SQL. These SQL APIs serve
-different source contracts; multi-role selection does not replace single-profile
-selection. See [streaming](streaming.md), [SQL](sql.md) and [coverage](coverage.md).
+The package version selects the supported operation within its engine:
+
+| Package | Mode | Entry point |
+| --- | --- | --- |
+| `detectr.package/1` | `streaming` | `evaluate` or `detectr match` for stateless matching |
+| `detectr.package/2` | `streaming` | `run_stream` or `detectr stream` for checkpointed steps |
+| `detectr.package/1` or `/2` | `sql` | SQL preparation; version 2 also admits correlations |
+
+SQL preparation uses `prepare_sql`, `prepare_sql_selected` or
+`prepare_sql_roles` according to the source contract. Correlation checks use
+`prepare_sql_evidence`. These APIs preserve distinct source and evidence
+contracts. See [streaming](streaming.md), [SQL](sql.md),
+[SQL evidence](sql-evidence.md) and [coverage](coverage.md).
 
 Pipelinr owns which tasks run and which results may be delivered. Detectr does not
 provide a dual-run scheduler or a primary/shadow deployment configuration. For a

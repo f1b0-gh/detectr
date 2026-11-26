@@ -1,3 +1,10 @@
+---
+type: reference
+title: Agentic triage host
+description: Invoke the finite WASI 0.3 host with pinned configuration and task artifacts.
+status: stable
+---
+
 # Mandatory WASI host for optional agentic triage
 
 See [configuration, contracts and qualification](../../docs/agentic-triage.md).

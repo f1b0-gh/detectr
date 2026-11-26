@@ -1,11 +1,24 @@
+---
+type: reference
+title: Publication handoff
+description: Prepare normalized and raw rows for a deployment-owned table contract.
+status: stable
+---
+
 # Publication handoff
 
 `publication-plan` prepares normalized or raw batches for a deployment-owned
 table. It is a finite local adapter hosted in this crate, separate from the
 `detectr` command. Pipelinr owns artifact custody, scheduling, catalog writes,
 commit reconciliation and retries. Preparing a plan does not publish anything.
-The executable can be built with `cargo build --locked --no-default-features
---bin publication-plan`; it does not require the SQL or authoring features.
+The executable requires the `publication` feature, enabled by default. Build it
+independently with:
+
+```sh
+cargo build --locked --no-default-features --features publication --bin publication-plan
+```
+
+It does not require the SQL or authoring features.
 
 The interface has two inputs:
 
@@ -18,9 +31,11 @@ digest, input provenance and **one list of typed physical rows**. It contains no
 rule selection, selected ordinals or per-row partition list. Every accepted
 normalized row is included, whatever its semantic profile or normalizer version.
 A schema incompatibility refuses the whole plan; it never silently filters rows.
-Rust hosts can call `Publication::admit` or `RawPublication::admit`, then
-`TableContract::plan(AdmittedBatch)` directly. The local batch-reference file is
-only a CLI adapter; it is not required between in-process host steps.
+Rust hosts use `detectr::publication`: call `Publication::admit` or
+`RawPublication::admit`, admit the destination with `TableContract::admit`, then
+call `TableContract::plan(AdmittedBatch)`. The `detectr::storage` module remains a
+compatibility alias for these publication contracts. The local batch-reference
+file is only a CLI adapter; it is not required between in-process host steps.
 
 ## Define the table once
 
@@ -143,27 +158,15 @@ publication protocol. Supported bucket counts are 1–4096; buckets do not provi
 tenant authorization. Physical sorting is not established merely by declaring a
 sort order.
 
-`scripts/qualify-storage.py` is a disposable PyIceberg writer. It publishes all
-nine Normalizr profiles, checks two tenants, original nanoseconds and raw bodies,
-evolves hour/4 to day/8 without changing schema IDs, and runs six verified RSigma
-reads with selection at read time and pinned-snapshot replay.
-`scripts/qualify-corpus.py` separately tests versions, retransmissions and conflicts.
-Both use a configurable `--data-budget-bytes`, default 1,000,000,000, with a fixed
-16 MiB reservation. Tooling/builds/images are separate from fixture data.
+The maintained validation commands and their prerequisites are described in
+[maintenance](maintenance.md). The `partition_simulation` example models
+compressed Parquet occupancy; it does not measure production throughput, pruning,
+compaction or metadata latency.
 
-The existing `partition_simulation` example models weighted 50/500 TB/day already
-compressed Parquet occupancy without generating those volumes. It is not a
-throughput, pruning, compaction or metadata-latency benchmark.
-
-## Removed experimental interfaces
-
-The two `detectr storage-plan` / `raw-storage-plan` commands, selected publication
-constructors, parallel partition/ordinal lists, `storage::Selection` and v1 table
-contracts are removed. There are no aliases that silently reinterpret old plans.
-Use a v2 compiled destination and the batch reference above. Keep historical
-artifacts as historical evidence; do not replay them through the new contract
-without an explicit migration.
+Publication accepts `pipeline.table-contract/2` destinations. Unsupported table
+contract versions are refused; callers must explicitly migrate their retained
+contracts before using this adapter.
 
 Production publication and recovery remain a Pipelinr host integration: retain
 exact file inventories and reconcile uncertain commits before any reappend.
-No enrichment, findings publisher or historical observable index is added here.
+The adapter prepares physical rows; the host supplies catalog and writer effects.

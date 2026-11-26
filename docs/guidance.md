@@ -31,15 +31,15 @@ Both `detectr.package/1` and `/2` accept an optional `guidance` list:
 The rule must be present in the package, including for correlation rules. One
 guide can attach to several rules or packages; each attachment is checked on its
 own. Existing packages without `guidance` remain valid. IOC packages keep their
-separate schema; this slice does not attach guides to `IocPackage`.
+separate schema; guides cannot attach to `IocPackage`.
 
 With an owned `CARGO_TARGET_DIR` configured as described in the README, run these
 commands from the Detectr repository:
 
 ```sh
-cargo run --locked -- guide-index examples/guidance/lsass/package.json lsass examples/guidance/lsass/guide.json
-cargo run --locked -- guide examples/guidance/lsass/package.json lsass examples/guidance/lsass/guide.json
-cargo run --locked -- guide-reference examples/guidance/lsass/package.json lsass examples/guidance/lsass/guide.json rationale examples/guidance/lsass/rationale.md
+cargo run --locked -p detectr -- guide-index examples/guidance/lsass/package.json lsass examples/guidance/lsass/guide.json
+cargo run --locked -p detectr -- guide examples/guidance/lsass/package.json lsass examples/guidance/lsass/guide.json
+cargo run --locked -p detectr -- guide-reference examples/guidance/lsass/package.json lsass examples/guidance/lsass/guide.json rationale examples/guidance/lsass/rationale.md
 ```
 
 All three commands return JSON. `guide-index` returns metadata, required roles and
@@ -86,7 +86,8 @@ under a directory named by the guide's `id` when using an external Detection
 Skills consumer. Detectr does not resolve skill dependency graphs, execute scripts
 or run an agent. Guide content is not a sandbox or a grant of authority.
 `type: tuning` does not apply rule changes; it can explain what a reviewed proposal
-needs to contain. Kumo remains optional future work.
+needs to contain. Optional [model advice](advice.md) has a separate explicit
+preparation and response-validation contract; reading a guide does not invoke it.
 
 ## Library and replay
 
@@ -118,7 +119,7 @@ The CLI's shared file reader buffers at most 2 MiB before the guide/reference
 validator enforces the tighter 64 KiB admission limit.
 
 ```sh
-cargo test --locked --test guidance_examples
+cargo test --locked -p detectr --test guidance_examples
 ```
 
 The LSASS cases exercise real matching and guarded decisions over synthetic source
@@ -129,5 +130,6 @@ and `SKILL.md` after author edits; it updates only synthetic fixture files and
 does not replace real review. Existing decision tests qualify broader contract
 boundaries. These examples do not establish production false-positive rates.
 
-Layered business knowledge, native process-provenance acquisition, adaptive
-investigation, reviewed tuning execution and Pipelinr integration are separate work.
+Provider acquisition, investigation scheduling, rule-change approval and delivery
+remain host responsibilities. Guide admission verifies content identity and
+structural compatibility only.

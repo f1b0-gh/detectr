@@ -6,9 +6,6 @@ publish = false
 
 [workspace]
 
-[features]
-runtime-profiles = []
-
 [lib]
 path = "guest.rs"
 crate-type = ["cdylib"]

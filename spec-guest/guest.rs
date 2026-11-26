@@ -1,4 +1,4 @@
-//! Qualification ABI only; actual matching, evidence and decisions live in Detectr.
+//! Guard-only qualification ABI. Sigma matching runs in native Detectr.
 #![deny(unsafe_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[cfg(target_arch = "wasm32")]
@@ -13,10 +13,6 @@ mod component {
     struct Qualification;
     impl Guest for Qualification {
         async fn evaluate(input: String) -> Result<String, String> {
-            #[cfg(feature = "runtime-profiles")]
-            let observation =
-                detectr::observe_specification_case(input.as_bytes()).map_err(|e| e.to_string())?;
-            #[cfg(not(feature = "runtime-profiles"))]
             let observation = detectr::observe_guard_specification(input.as_bytes())
                 .map_err(|e| e.to_string())?;
             serde_json::to_string(&observation).map_err(|e| e.to_string())

@@ -1,3 +1,10 @@
+---
+type: reference
+title: Agentic triage
+description: Execute optional finite triage policies only through the mandatory WASI 0.3 boundary.
+status: stable
+---
+
 # Agentic triage
 
 Agentic triage is optional. When enabled, Detectr's finite triage adapter **only

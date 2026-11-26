@@ -33,8 +33,8 @@ detectr stream PACKAGE TASK CHECKPOINT ACCEPTED_SHA256
 
 `ACCEPTED_SHA256` must come from the coordinator's independently accepted record.
 It is the digest of the exact checkpoint bytes, not evidence that those bytes
-are trustworthy. With the library, retain `enrichr::encode(&result.checkpoint)`
-without reformatting: its digest is `receipt.checkpoint_sha256`. Reformatting JSON
+are trustworthy. With the library, retain
+`detectr::contracts::codec::encode(&result.checkpoint)` without reformatting: its digest is `receipt.checkpoint_sha256`. Reformatting JSON
 changes that digest. CLI callers must extract and retain the exact serialized
 checkpoint object or use the same encoder; a pretty-printed extraction will not
 match the receipt. `StreamCheckpoint::restore(bytes, accepted_sha256)` verifies
@@ -78,8 +78,9 @@ event times from `UnixNanos::exact_seconds` and the original fields in a
 `detectr.stream-events/1` assessment projection.
 
 The receipt binds the package, task, tenant/stream, predecessor, consumed offset
-interval, watermark, original `evaluated_at`, processed count, matches and successor digest. Retrying the
-same predecessor/task produces the same artifacts. Match identities survive
+interval, watermark, original evaluation cutoff converted to seconds, processed
+count, matches and successor digest. Retrying the same predecessor/task produces
+the same artifacts. Match identities survive
 rebatching of the same ordered history and bind the triggering event and emission
 ordinal. They do not provide global deduplication for a source that changes its
 IDs. A correlation includes its group, aggregate, window and matching event
@@ -102,10 +103,10 @@ Optional `stream` settings default to:
 {"max_groups":256,"max_entries":4096,"suppress_seconds":0,"reset_on_match":false}
 ```
 
-Limits can be lowered, not raised. The group bound covers retained rule/group
-pairs; the entry bound applies independently to all window entries and all
-matching references. There are at most 32 detections, eight correlations, eight
-group fields, 256 input events and 256 emitted matches per step. Windows and
+`max_groups` accepts 1–256 and `max_entries` accepts 1–4,096. The group
+bound covers retained rule/group pairs; the entry bound applies independently
+to all window entries and all matching references. There are at most 32 detections,
+eight correlations, eight group fields, 256 input events and 256 emitted matches per step. Windows and
 suppression are bounded to 86,400 seconds. Encoded tasks/results/checkpoints also
 use the shared 2 MiB and JSON parser limits. A breach refuses the entire step;
 the original checkpoint remains usable. State is never silently truncated.
@@ -120,7 +121,7 @@ across dependency upgrades.
 
 The host must atomically accept at most one successor for a partition/predecessor,
 retain its receipt and state, and separately reconcile delivery. Detectr does not
-implement that store or prove cross-worker exclusion. Pipelinr now provides
+implement that store or prove cross-worker exclusion. Pipelinr provides
 `pipeline::accept_stream_evaluation` to retain the exact receipt, checkpoint and
 findings together and reconstruct pending deliveries after restart. Use one
 canonical custody root per partition/predecessor; production scheduling and

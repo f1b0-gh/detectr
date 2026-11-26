@@ -20,9 +20,9 @@ The host supplies the actual table UUID,
 column metadata, tenant, dataset, event identity, timestamp column and scan
 window. It must select sources applicable to the rule's logsource. Table identity
 does not prove immutability: the host must exclude writers and retain the source
-for the admitted interval. Mapped/projected sources and swarm/lease bindings are not admitted by
-this Detectr profile. SQL packages compile through the SQL backend; they do not
-need to compile in the streaming evaluator.
+for the admitted interval. Mapped/projected sources and swarm/lease bindings are
+not admitted by this Detectr profile. SQL packages compile through the SQL
+backend; they do not need to compile in the streaming evaluator.
 
 For Iceberg, use `"version": {"kind":"iceberg", "table_uuid":"<actual UUID>",
 "snapshot_id":<positive snapshot ID>}` on the source entry. Configure the host's
@@ -93,8 +93,9 @@ IDs and transport retries do not create new occurrence identities. Source/event
 IDs must be stable and unique within their declared dataset. A new package is a
 new policy revision and can produce different identities.
 
-Each decoder accepts at most 4,096 returned rows, emits at most 256 matches and
-bounds serialized output to 2 MiB. Configure runner wire, batch, row and retained
+Source manifests are bounded to 32 KiB and at most two source entries. Each
+decoder accepts at most 4,096 returned rows, emits at most 256 matches and bounds
+serialized output to 2 MiB. Configure runner wire, batch, row and retained
 memory limits before dispatch as well; an output limit does not undo memory the
 host already admitted upstream. Grants and source authority are supplied by the
 host, not proven by digests or authorization labels. This checkout disables the
@@ -175,12 +176,9 @@ tasks for insufficient coverage or uncertain correlation clocks; see
 [source coverage](coverage.md). Retain its `role_selection_pins` as constituent
 selection dependencies when planning renormalization impact.
 
-The concrete fixture is process creation followed by a network connection with
-the same `process.entity_id` within one second. The admitted Normalizr fixture
-maps `sysmon/1` to Windows/process_creation and `sysmon/3` to network/connection;
-use the projection's actual semantic mapping rather than assuming a logsource
-from the profile name. Different process identities or reversed order must not
-produce that correlation. No process identity is inferred from a PID alone.
+Role bindings use the admitted projection's actual product/category/service
+mapping. A profile name alone does not establish a Sigma logsource. Correlations
+join the explicitly projected fields; no process identity is inferred from a PID.
 
 Exact retransmissions count once; conflicting selected representations fail even
 when the rule has no hits. Different selected profiles sharing a conflicting
@@ -191,9 +189,8 @@ per SELECT remains the runner constraint.
 
 The [coverage API](coverage.md) keeps source completeness and clock uncertainty
 explicit. Role admission alone proves neither; SQL ordering remains at microsecond
-precision. `scripts/qualify-roles.py` exercises the bounded real Iceberg path with
-a configurable data budget (default 1,000,000,000 bytes); it is not a throughput
-qualification.
+precision. See [maintenance](maintenance.md) for the maintained SQL and Iceberg
+validation commands and their prerequisites.
 
 ## SQL correlations
 
