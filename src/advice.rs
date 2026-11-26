@@ -1,13 +1,16 @@
 //! Optional, bounded model advice. No transport, authorization or decision effects.
+mod config;
 mod contract;
 mod features;
 mod response;
+pub use config::{AdviceConfig, AdvicePreparation};
 pub use contract::{AdviceRequest, ModelProfile};
 pub use features::ProcessFeatures;
 pub use response::UnavailableReason;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Violation {
+    Config,
     Profile,
     Context,
     Features,

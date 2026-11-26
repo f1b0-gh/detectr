@@ -74,6 +74,219 @@ fn features() -> Value {
     json!({"cmdline_len":12,"cmdline_entropy":2.5,"n_args":3,"is_lolbin":0,"is_script_host":1,"is_office":0,"is_system_user":null,"integrity_level":null})
 }
 #[test]
+fn configured_disabled_advice_needs_no_model_artifacts() -> Result {
+    let c = Case::new()?;
+    c.put(
+        "config",
+        &json!({"format":"detectr.advice-config/1","enabled":false}),
+    )?;
+    for name in ["profile", "batch", "context"] {
+        fs::remove_file(c.dir.join(name))?;
+    }
+    let pin = c.pin("config")?;
+    for extra in [
+        vec![],
+        vec![
+            "profile",
+            "missing-pin",
+            "package",
+            "batch",
+            "context",
+            "missing-pin",
+            "1",
+        ],
+    ] {
+        let mut args = vec!["advice-prepare", "--config", "config", &pin];
+        args.extend(extra);
+        let out = c.run(&args)?;
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let result: Value = serde_json::from_slice(&out.stdout)?;
+        assert_eq!(
+            result,
+            json!({"format":"detectr.advice-preparation/1","config_sha256":pin,"outcome":"disabled","request":null})
+        );
+    }
+    let mut excess = vec!["advice-prepare", "--config", "config", &pin];
+    excess.extend(["unexpected"; 100]);
+    let out = c.run(&excess)?;
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    Ok(())
+}
+
+#[test]
+fn configured_enabled_advice_preserves_the_request_and_score_checks() -> Result {
+    let c = Case::new()?;
+    c.put(
+        "config",
+        &json!({"format":"detectr.advice-config/1","enabled":true}),
+    )?;
+    let original = c.prepare()?;
+    assert!(original.status.success());
+    let out = c.run(&[
+        "advice-prepare",
+        "--config",
+        "config",
+        &c.pin("config")?,
+        "profile",
+        &c.pin("profile")?,
+        concat!(env!("CARGO_MANIFEST_DIR"), "/examples/sigma-package.json"),
+        "batch",
+        "context",
+        &c.pin("context")?,
+        "1",
+    ])?;
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let result: Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(result["outcome"], "prepared");
+    assert_eq!(result["config_sha256"], c.pin("config")?);
+    assert_eq!(
+        result["request"],
+        serde_json::from_slice::<Value>(&original.stdout)?
+    );
+    c.put("request", &result["request"])?;
+    c.response()?;
+    let checked = c.check()?;
+    assert!(checked.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&checked.stdout)?["scores"][0]["classes"]["suspicious"],
+        0.8
+    );
+    let missing = c.run(&["advice-prepare", "--config", "config", &c.pin("config")?])?;
+    assert!(!missing.status.success());
+    assert!(missing.stdout.is_empty());
+    Ok(())
+}
+
+#[test]
+fn configured_advice_refuses_invalid_or_substituted_configuration() -> Result {
+    let c = Case::new()?;
+    for args in [
+        vec!["advice-prepare", "--config"],
+        vec!["advice-prepare", "--config", "config.json"],
+    ] {
+        let out = c.run(&args)?;
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&out.stderr)?["code"],
+            "command.arguments"
+        );
+    }
+    for raw in [
+        r#"{"format":"detectr.advice-config/1"}"#,
+        r#"{"format":"detectr.advice-config/2","enabled":false}"#,
+        r#"{"format":"detectr.advice-config/1","enabled":"false"}"#,
+        r#"{"format":"detectr.advice-config/1","enabled":false,"extra":true}"#,
+        r#"{"format":"detectr.advice-config/1","enabled":true,"enabled":false}"#,
+    ] {
+        fs::write(c.dir.join("config"), raw)?;
+        let out = c.run(&["advice-prepare", "--config", "config", &c.pin("config")?])?;
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+    }
+    c.put(
+        "config",
+        &json!({"format":"detectr.advice-config/1","enabled":false}),
+    )?;
+    let pin = c.pin("config")?;
+    c.put(
+        "config",
+        &json!({"format":"detectr.advice-config/1","enabled":true}),
+    )?;
+    let out = c.run(&["advice-prepare", "--config", "config", &pin])?;
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    Ok(())
+}
+
+#[test]
+fn configured_preparation_is_lazy_and_preserves_typed_failures() -> Result {
+    use detectr::advice::{AdviceConfig, AdviceError, Violation};
+    use std::{cell::Cell, error::Error as _};
+    for enabled in [false, true] {
+        let bytes =
+            enrichr::encode(&json!({"format":"detectr.advice-config/1","enabled":enabled}))?;
+        let config = AdviceConfig::admit(&bytes, &enrichr::digest(&bytes))?;
+        let calls = Cell::new(0);
+        let result = config.prepare(|| {
+            calls.set(calls.get() + 1);
+            Err(AdviceError::Detection(detectr::Error::Contract(
+                detectr::Violation::Arguments,
+            )))
+        });
+        assert_eq!(calls.get(), u8::from(enabled));
+        if enabled {
+            let error = result.err().ok_or("accepted preparation failure")?;
+            assert!(matches!(error, AdviceError::Detection(_)));
+            assert!(error.source().is_some());
+        } else {
+            assert!(result?.request().is_none());
+        }
+    }
+    let oversized = vec![b' '; enrichr::MAX_BYTES + 1];
+    assert!(matches!(
+        AdviceConfig::admit(&oversized, &enrichr::digest(&oversized)),
+        Err(AdviceError::Contract(Violation::Limit))
+    ));
+    Ok(())
+}
+
+#[test]
+fn configured_zero_matches_still_need_no_model_call() -> Result {
+    let c = Case::new()?;
+    c.put(
+        "config",
+        &json!({"format":"detectr.advice-config/1","enabled":true}),
+    )?;
+    let mut batch: Value = serde_json::from_slice(&fs::read(c.dir.join("batch"))?)?;
+    batch["events"] = json!([]);
+    c.put("batch", &batch)?;
+    let out = c.run(&[
+        "advice-prepare",
+        "--config",
+        "config",
+        &c.pin("config")?,
+        "profile",
+        &c.pin("profile")?,
+        concat!(env!("CARGO_MANIFEST_DIR"), "/examples/sigma-package.json"),
+        "batch",
+        "context",
+        &c.pin("context")?,
+        "1",
+    ])?;
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let preparation: Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(preparation["outcome"], "prepared");
+    c.put("request", &preparation["request"])?;
+    let wire = c.run(&[
+        "advice-wire",
+        "profile",
+        &c.pin("profile")?,
+        "request",
+        &c.pin("request")?,
+    ])?;
+    assert!(wire.status.success());
+    let wire: Value = serde_json::from_slice(&wire.stdout)?;
+    assert_eq!(wire["outcome"], "no_candidates");
+    assert!(wire["payload"].is_null());
+    assert_eq!(wire["execution_authorized"], false);
+    Ok(())
+}
+
+#[test]
 fn prepares_minimized_features_and_validates_named_scores() -> Result {
     let c = Case::new()?;
     c.request()?;

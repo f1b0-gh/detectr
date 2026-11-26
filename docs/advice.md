@@ -41,6 +41,47 @@ same dimensions.
 
 ## Inputs and commands
 
+Pipelinr supplies an explicit per-task choice through the closed configuration:
+
+```json
+{"format":"detectr.advice-config/1","enabled":false}
+```
+
+`enabled` is a required boolean. Wrong versions, unknown/duplicate fields,
+invalid digests and oversized artifacts are rejected. There is no Kumo Cargo
+feature or mutable global toggle. Ordinary detection never invokes inference.
+
+```text
+detectr advice-prepare --config CONFIG CONFIG_SHA
+# When enabled, supply the normal preparation inputs:
+detectr advice-prepare --config CONFIG CONFIG_SHA PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA ESTIMATORS
+```
+
+| Configuration | Preparation behavior |
+| --- | --- |
+| `enabled: false` | Returns `disabled` with `request: null`; no matching or model-input reads. The seven model arguments may be omitted or supplied without being read. |
+| `enabled: true` | Requires the seven model arguments and runs normal preparation; failure remains an error, never a silent disabled result. |
+
+Both return a bounded `detectr.advice-preparation/1` envelope with
+`config_sha256`, `outcome` (`disabled` or `prepared`) and `request`. The host
+retains this envelope, then stores the nested prepared request and accepts the
+digest of its exact stored bytes for `advice-wire`/`advice-check`. Empty matches
+still yield `no_candidates` from `advice-wire`; no inference is needed.
+The Rust API provides `AdviceConfig::admit`, lazy `AdviceConfig::prepare` and
+`AdvicePreparation::request` for the same workflow.
+
+This controls new configured preparations. It does not revoke existing requests
+or cancel inference already dispatched. The low-level commands below remain
+available; Pipelinr must use the configured path to apply its activation choice.
+For an existing request, `advice-unavailable ... disabled` records unavailability
+while preserving its candidates.
+
+A profile selects model identity, device and projection; neither the profile nor
+`enabled: true` grants execution permission. Detectr's toggle is implemented;
+Pipelinr deployment wiring and production inference dispatch remain pending.
+`off`/`shadow`/`advisory` modes are not configuration keys, and detection-engine
+shadow routes do not enable Kumo.
+
 All SHA256 arguments are independently accepted, lowercase digests of the exact
 artifact bytes. Do not replace them with hashes computed from untrusted new
 artifacts at consumption time. The host retains and accepts each prepared request
@@ -162,38 +203,40 @@ matching receipt remains usable. Profiles, context, request and response reject
 unknown fields and duplicate JSON keys. Pipelinr owns budgets, retries,
 unavailability policy and custody.
 
-## Qualified native and WASI execution
+## WASI 0.3 sandboxing and execution status
 
-Native preparation/validation is supported without WASI. WASI is an optional
-isolation and portability choice for those Rust functions, not a requirement
-for Kumo inference. The current preparation command also evaluates Sigma, so
-building the complete CLI as a component includes RSigma. A separate triage
-boundary consuming existing findings has not yet been implemented.
+WASI 0.3 (`wasm32-wasip3`) is the sole selected WASI target. Native execution
+remains available. Sandboxing the Rust preparation/validation logic is good
+practice: explicit host capabilities and resource budgets reduce the impact of
+faulty logic or hostile inputs. Use only the required preopened files, no
+inherited credentials or network access, and finite memory, fuel and time budgets.
+These controls depend on host configuration; see
+[Wasmtime security](https://docs.wasmtime.dev/security.html).
 
-The existing CLI also runs as a **WASIp2 command component** when built with
-`--no-default-features --target wasm32-wasip2`. Its preparation, wire projection,
-response validation and unavailable outcomes use the same Rust code as native
-execution. Python and PyTorch run outside Wasm, in a separately provisioned host
-process or inference service. Detectr does not acquire network access to invoke them.
+The current preparation command also evaluates Sigma, so the complete CLI
+includes RSigma. A triage boundary consuming existing findings is not yet
+implemented. Python/PyTorch inference runs outside Wasm and needs separate process
+or service isolation. Detectr does not acquire network access to invoke it.
 
-The live qualification used 32 synthetic context rows and three queries, including
-one with missing fields, with one estimator. Both CPU/small and CUDA/large received
-identical numerical tables; native and WASI produced identical accepted results
-for each retained response. The CPU process had CUDA hidden, no GPU devices or
+Real CPU/small and CUDA/large inference was qualified with 32 synthetic context
+rows, three queries and one estimator. The WASI 0.3 campaign reused the retained
+responses, checking native/component parity rather than repeating inference.
+One query had missing fields. The CPU process had CUDA hidden, no GPU devices or
 network, cached weights only, two PyTorch threads and a 4 GiB memory ceiling.
 All model parameters were CPU float32. It used the existing CUDA-capable PyTorch
 installation; installing a CPU-only PyTorch distribution was not tested.
 
-The WASI campaign used Wasmtime 50.0.2 and Rust nightly-2026-10-29, with a single
+The WASI 0.3 campaign used Wasmtime 50.0.2 and Rust nightly-2026-10-29, with a single
 preopened fixture directory, no inherited environment or stdin, no network,
 500 million fuel units, 128 MiB linear memory and a 15-second execution timeout.
-For an already built component, the invocation shape is:
+For an already built WASI 0.3 component using the compatible parser candidate,
+the invocation shape is:
 
 ```sh
 wasmtime run \
-  -S p3=n,inherit-network=n,tcp=n,udp=n,allow-ip-name-lookup=n,http=n,inherit-env=n,inherit-stdin=n \
+  -S p3=y,inherit-network=n,tcp=n,udp=n,allow-ip-name-lookup=n,http=n,inherit-env=n,inherit-stdin=n \
   -W fuel=500000000,max-memory-size=134217728,timeout=15s \
-  --dir ./artifacts::/data detectr.wasm \
+  --dir ./artifacts::/data detectr-wasip3.wasm \
   --json-errors advice-wire /data/profile.json PROFILE_SHA /data/request.json REQUEST_SHA
 ```
 
