@@ -49,11 +49,14 @@ context. The profile selects CPU/GPU and model revision. The optional
 [Kumo worker](adapters/kumo/README.md) loads verified local weights. See
 [advice commands](docs/advice.md), including preparation from existing receipts.
 
-**Agentic triage requires a WASI 0.3 sandbox.** The planned agentic path must
-restrict file and tool access, mediate network access and credentials, and bound
-memory and execution, with no unsandboxed fallback. This sandbox is not yet
-implemented. RSigma detection and correlation stay native; CPU/GPU model
-inference is a separate bounded service.
+**Optional agentic triage runs only in WASI 0.3.** The
+[triage adapter](docs/agentic-triage.md) enforces sandboxed execution with no host
+file, network or credential access and bounded memory, fuel, time and output.
+Sandboxing limits the authority of agent code; unavailable runtimes fail without
+native fallback. The reference policy requests advice once, preserves every
+candidate and cannot dismiss findings. Enable it with a pinned
+`detectr.triage-config/1` configuration. RSigma stays native; CPU/GPU inference
+remains a separate service.
 
 ## Integrations
 

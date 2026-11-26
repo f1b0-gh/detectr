@@ -255,16 +255,18 @@ orchestration responsibilities.
 
 ## Native detection and mandatory agentic sandboxing
 
-RSigma-Antalya runs natively. Preparing advice from an existing receipt does not
-rerun Sigma and needs no RSigma WASI patch. Native preparation and validation are
-the maintained execution path here.
+RSigma detection and correlation stay native. Retained-match preparation and
+response validation are native bounded operations; they do not execute agent
+tools. Kumo CPU/GPU inference remains an external native resource service.
 
-Agentic triage, when enabled, requires a separate WASI 0.3 sandbox. Grant only
-required file/tool access, mediate network access and credentials, and bound
-memory and execution. Missing sandbox support must report agentic triage as
-unavailable, with no unsandboxed fallback. This agentic component is not yet
-implemented; the finite native model adapter does not execute agent tools.
-Historical full-CLI portability
-experiments do not qualify the current worker for WASI. Python/PyTorch inference
-remains external and needs its own isolation; see
-[Wasmtime security](https://docs.wasmtime.dev/security.html).
+The optional [agentic triage adapter](agentic-triage.md) **requires WASI 0.3**.
+It admits a pinned command component, enforces capability and execution limits,
+and validates its proposals before returning them to the accepting host. Missing
+or incompatible sandboxes fail with no native fallback. Agentic activation uses
+`detectr.triage-config/1`; numerical preparation uses `detectr.advice-config/1`.
+The current reference policy requests one consultation then completes advisory
+work. It never dismisses findings or directly executes a tool.
+
+Historical full-CLI WASI experiments do not define this deployment. The maintained
+triage guest excludes RSigma, and PyTorch is not inside Wasm. Scheduling,
+authorized model dispatch and replay acceptance remain host responsibilities.

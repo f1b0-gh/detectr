@@ -1,5 +1,9 @@
 # Optional Kumo worker
 
+This native inference service does not execute agent tools. Agentic callers use
+the mandatory [WASI 0.3 triage boundary](../../docs/agentic-triage.md); CPU/GPU
+model execution stays outside that guest.
+
 `worker.py` consumes one `detectr.advice-wire/2` JSON document from stdin and
 returns one `detectr.advice-response/2` document on stdout. The response binds
 the request SHA, admitted profile SHA, model revision and ordered candidate IDs.
