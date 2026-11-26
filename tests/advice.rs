@@ -56,7 +56,15 @@ impl Case {
         Ok(())
     }
     fn response(&self) -> Result {
-        self.put("response", &json!({"task":"classification","columns":["suspicious","benign"],"predictions":[[0.8,0.2]],"rows":1,"elapsed_ms":1.0,"device":"cuda","model_size":"large"}))
+        let request: Value = serde_json::from_slice(&fs::read(self.dir.join("request"))?)?;
+        let profile: Value = serde_json::from_slice(&fs::read(self.dir.join("profile"))?)?;
+        let ids: Vec<_> = request["candidates"]
+            .as_array()
+            .ok_or("candidates")?
+            .iter()
+            .map(|c| c["id"].clone())
+            .collect();
+        self.put("response", &json!({"format":"detectr.advice-response/2","request_sha256":self.pin("request")?,"profile_sha256":self.pin("profile")?,"model_revision":profile["model_revision"],"candidate_ids":ids,"result":{"task":"classification","columns":["suspicious","benign"],"predictions":[[0.8,0.2]],"rows":1,"elapsed_ms":1.0,"device":"cuda","model_size":"large"}}))
     }
     fn check(&self) -> std::result::Result<Output, Box<dyn std::error::Error>> {
         Ok(self.run(&[
@@ -389,17 +397,17 @@ fn rejects_malformed_partial_and_wrong_backend_responses() -> Result {
     c.response()?;
     let original: Value = serde_json::from_slice(&fs::read(c.dir.join("response"))?)?;
     for (pointer, value) in [
-        ("/columns", json!(["benign", "benign"])),
-        ("/columns", json!(["benign", "foreign"])),
-        ("/predictions", json!([])),
-        ("/predictions", json!([[0.9, 0.9]])),
-        ("/predictions", json!([[null, 1.0]])),
-        ("/predictions", json!([[1.0]])),
-        ("/rows", json!(2)),
-        ("/task", json!("regression")),
-        ("/device", json!("cpu")),
-        ("/model_size", json!("small")),
-        ("/elapsed_ms", json!(-1)),
+        ("/result/columns", json!(["benign", "benign"])),
+        ("/result/columns", json!(["benign", "foreign"])),
+        ("/result/predictions", json!([])),
+        ("/result/predictions", json!([[0.9, 0.9]])),
+        ("/result/predictions", json!([[null, 1.0]])),
+        ("/result/predictions", json!([[1.0]])),
+        ("/result/rows", json!(2)),
+        ("/result/task", json!("regression")),
+        ("/result/device", json!("cpu")),
+        ("/result/model_size", json!("small")),
+        ("/result/elapsed_ms", json!(-1)),
     ] {
         let mut doc = original.clone();
         *doc.pointer_mut(pointer).ok_or("pointer")? = value;
@@ -509,7 +517,7 @@ fn supports_cpu_profiles_and_requires_complete_feature_columns() -> Result {
     c.request()?;
     c.response()?;
     let mut response: Value = serde_json::from_slice(&fs::read(c.dir.join("response"))?)?;
-    response["device"] = json!("cpu");
+    response["result"]["device"] = json!("cpu");
     c.put("response", &response)?;
     assert!(c.check()?.status.success());
     context["rows"][0]["features"]
@@ -750,3 +758,6 @@ fn context_rejects_impossible_process_summaries() -> Result {
     );
     Ok(())
 }
+
+#[path = "advice/dispatch.rs"]
+mod dispatch;

@@ -1,5 +1,6 @@
 use super::{
-    AdviceError, MAX_CONTEXT_ROWS, MAX_QUERY_ROWS, ProcessFeatures, Violation, admitted,
+    AdviceError, MAX_CONTEXT_ROWS, MAX_QUERY_ROWS, ProcessFeatures, RetainedMatches, Violation,
+    admitted,
     features::{COLUMNS, Fields},
     require,
 };
@@ -72,6 +73,9 @@ impl ModelProfile {
         )?;
         ProcessFeatures::project(&self.document.fields, fields)
     }
+    pub(super) fn model_revision(&self) -> &str {
+        &self.document.model_revision
+    }
     pub(super) fn classes(&self) -> &[String] {
         &self.document.classes
     }
@@ -115,6 +119,8 @@ pub(super) struct RequestDocument {
     pub package_sha256: String,
     pub batch_sha256: String,
     pub context_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_sha256: Option<String>,
     context: ContextDocument,
     // All batch IDs, including non-matches, exclude current events from historical labels.
     batch_event_ids: Vec<String>,
@@ -143,9 +149,51 @@ impl AdviceRequest {
         let context = admitted(context, context_sha256)?;
         bounded_batch_values(batch)?;
         let receipt = evaluate(package, batch)?;
-        require(receipt.matches.len() <= MAX_QUERY_ROWS, Violation::Limit)?;
+        let bytes = encode(&receipt)?;
+        let retained = RetainedMatches::admit(&bytes, &digest(&bytes), batch)?;
+        Self::prepared(
+            profile,
+            &retained,
+            batch,
+            context,
+            context_sha256,
+            num_estimators,
+        )
+    }
+
+    /// Prepare from host-accepted matching output without loading rules or
+    /// rerunning Sigma. The host owns receipt provenance and disclosure policy.
+    pub fn prepare_from_receipt(
+        profile: &ModelProfile,
+        retained: &RetainedMatches,
+        batch: &Batch,
+        context: &[u8],
+        context_sha256: &str,
+        num_estimators: u8,
+    ) -> Result<Self, AdviceError> {
+        retained.validate(batch)?;
+        let context = admitted(context, context_sha256)?;
+        Self::prepared(
+            profile,
+            retained,
+            batch,
+            context,
+            context_sha256,
+            num_estimators,
+        )
+    }
+
+    fn prepared(
+        profile: &ModelProfile,
+        retained: &RetainedMatches,
+        batch: &Batch,
+        context: ContextDocument,
+        context_sha256: &str,
+        num_estimators: u8,
+    ) -> Result<Self, AdviceError> {
+        let receipt = &retained.receipt;
         let mut candidates = Vec::with_capacity(receipt.matches.len());
-        for observation in receipt.matches {
+        for observation in &receipt.matches {
             let event = batch
                 .events
                 .iter()
@@ -158,25 +206,26 @@ impl AdviceRequest {
             candidates.push(Candidate {
                 id: candidate_id(
                     &batch.tenant,
-                    package.pin(),
+                    &receipt.package_sha256,
                     &observation.rule_id,
                     &event.id,
                     event.at,
                 )?,
-                rule_id: observation.rule_id,
+                rule_id: observation.rule_id.clone(),
                 event_id: event.id.clone(),
                 event_at: event.at,
                 features: ProcessFeatures::project(&profile.document.fields, &event.fields)?,
             });
         }
         let doc = RequestDocument {
-            format: "detectr.advice-request/1".into(),
+            format: "detectr.advice-request/2".into(),
             tenant: batch.tenant.clone(),
             evaluated_at: batch.evaluated_at,
             profile_sha256: profile.pin.clone(),
-            package_sha256: receipt.package_sha256,
-            batch_sha256: receipt.batch_sha256,
+            package_sha256: receipt.package_sha256.clone(),
+            batch_sha256: receipt.batch_sha256.clone(),
             context_sha256: context_sha256.to_owned(),
+            receipt_sha256: Some(retained.pin.clone()),
             context,
             batch_event_ids: batch.events.iter().map(|e| e.id.clone()).collect(),
             candidates,
@@ -202,8 +251,11 @@ impl AdviceRequest {
     ) -> Result<Self, AdviceError> {
         let bytes = encode(&doc)?;
         require(
-            doc.format == "detectr.advice-request/1"
-                && valid_text(&doc.tenant)
+            match (doc.format.as_str(), doc.receipt_sha256.as_deref()) {
+                ("detectr.advice-request/1", None) => true,
+                ("detectr.advice-request/2", Some(pin)) => is_sha256(pin),
+                _ => false,
+            } && valid_text(&doc.tenant)
                 && doc.profile_sha256 == profile.pin
                 && [&doc.package_sha256, &doc.batch_sha256, &doc.context_sha256]
                     .iter()
@@ -291,7 +343,7 @@ impl AdviceRequest {
             }
             json!({"task":"classification","target":self.profile.document.target,"num_estimators":self.document.num_estimators,"context":context,"query":self.document.candidates.iter().map(|c| &c.features).collect::<Vec<_>>()})
         };
-        let wire = json!({"format":"detectr.advice-wire/1","resource_server":self.profile.document.resource_server,"profile_sha256":self.profile.pin,"request_sha256":self.pin,"execution_authorized":false,"outcome":if payload.is_null() {"no_candidates"} else {"prepared"},"payload":payload});
+        let wire = json!({"format":"detectr.advice-wire/2","resource_server":self.profile.document.resource_server,"model_revision":self.profile.document.model_revision,"device":self.profile.document.device,"model_size":self.profile.document.model_size,"classes":self.profile.document.classes,"candidate_ids":self.document.candidates.iter().map(|c| &c.id).collect::<Vec<_>>(),"profile_sha256":self.profile.pin,"request_sha256":self.pin,"execution_authorized":false,"outcome":if payload.is_null() {"no_candidates"} else {"prepared"},"payload":payload});
         encode(&wire)?;
         Ok(wire)
     }
@@ -330,7 +382,7 @@ fn logical_rs(value: &str) -> bool {
 // Rust callers already own Values. Refuse excessive shape iteratively before
 // evaluate() reaches the existing recursive JSON encoder. The byte decoder then
 // enforces its complete document bounds; this preflight is stack protection.
-fn bounded_batch_values(batch: &Batch) -> Result<(), AdviceError> {
+pub(super) fn bounded_batch_values(batch: &Batch) -> Result<(), AdviceError> {
     require(
         batch.events.len() <= crate::limits::BATCH_EVENTS,
         Violation::Limit,

@@ -174,6 +174,7 @@ pub(super) fn help() -> String {
     let mut lines = vec![
         "usage: detectr [--json-errors] COMMAND ...",
         "       detectr capabilities",
+        "       detectr advice-prepare-receipt --config CONFIG CONFIG_SHA [PROFILE PROFILE_SHA RECEIPT RECEIPT_SHA BATCH CONTEXT CONTEXT_SHA ESTIMATORS]",
         "       detectr advice-prepare --config CONFIG CONFIG_SHA [PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA ESTIMATORS]",
         "       detectr advice-prepare PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA ESTIMATORS",
         "       detectr advice-wire PROFILE PROFILE_SHA REQUEST REQUEST_SHA",

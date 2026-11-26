@@ -6,38 +6,46 @@ It predicts class labels for table rows from labelled context examples. Detectr
 uses that numerical interface for optional triage advice; it does not run a
 conversational agent or use the model as a source of verified facts.
 
-Detectr can prepare a small Kumo Tabular classification request from finite
-Sigma matches and validate its response. Ordinary `match`, `stream`, SQL and
+Detectr prepares a small Kumo Tabular classification request from retained native
+Sigma matches and validates its bound response. The optional
+[Kumo worker](../adapters/kumo/README.md) performs finite CPU/GPU inference. Ordinary `match`, `stream`, SQL and
 guarded decisions never invoke a model. Advice cannot construct a
 `GuardedDecision`, clear an unknown, suppress a match or authorize a response.
 
-This slice supports `detectr.package/1` in streaming mode with a finite batch.
+This recipe accepts native `detectr.matches/1` receipts with their finite batch.
+The convenience package command also supports `detectr.package/1` in streaming mode.
 Checkpointed streaming, SQL correlations, IOC matches and acquired evidence need
 their own projection adapters before they can use this recipe. A model score is
 not a calibrated probability that an event is malicious.
 
 ## The service boundary
 
-The inference service is a **GNAP Resource Server (RS)**. An accepted model profile
-binds its nonsecret logical `resource_server` identity and declared model revision, size
+The inference service is intended to be exposed as a **GNAP Resource Server (RS)**.
+The maintained worker is a finite stdin/stdout process; it implements neither a
+network listener nor GNAP authorization. Its host must enforce access and budgets.
+An accepted model profile binds its nonsecret logical `resource_server` identity and declared model revision, size
 and CPU/CUDA device. The identity is a deployment label (ASCII letters, digits, `.`, `_`, `-`)
 or an `urn:` name with nonempty colon-separated components from that alphabet.
 Endpoint URLs, userinfo, whitespace, queries and fragments are rejected.
-Pipelinr's host adapter resolves that identity, obtains and
-presents the appropriate authorization and associates each response with the
-request it sent. Replay uses the retained accepted response; running inference
-again is a new execution and may give different scores. The RS enforces that authorization. Detectr performs no network
+The host must resolve that identity, obtain and present appropriate
+authorization, and associate each response with the request it sent. Replay uses the retained accepted response; running inference
+again is a new execution and may give different scores. The RS must enforce that authorization. Detectr performs no network
 calls and stores no tokens, endpoint credentials or client keys.
 
 `advice-wire` emits `execution_authorized: false`: preparing a payload grants no
 right to call the RS. Neither a digest nor a model profile is a GNAP grant.
-The legacy GPU test service uses an HTTP secret; testing it does not qualify
-GNAP authorization. Its size/device response is checked, but its declared model
-revision and software/weights are **not remotely attested**. The host must bind
-a deployment to the accepted profile, retain its provenance and associate the
-returned response with the right request. The legacy response has no request ID
-or signature; Detectr cannot independently detect a swapped response with the
-same dimensions.
+The closed `detectr.advice-response/2` response binds the exact request digest,
+profile digest, declared model revision and ordered candidate IDs. Detectr rejects
+substituted or reordered identities before accepting scores. The worker compares
+wire metadata with its independently accepted deployment manifest and loads the
+manifest's SHA256-verified local checkpoint. It checks the complete installed
+Python distribution/version inventory and actual model device.
+
+These checks do not attest remote code or weights. An authenticated service can
+still make false assertions; the host owns deployment provenance and transport
+trust. `model_attested` remains `false`. Software version inventory detects drift;
+reproducible installation additionally requires separately retained package or
+image artifacts, as described in the worker guide.
 
 ## Inputs and commands
 
@@ -62,13 +70,32 @@ detectr advice-prepare --config CONFIG CONFIG_SHA PROFILE PROFILE_SHA PACKAGE BA
 | `enabled: false` | Returns `disabled` with `request: null`; no matching or model-input reads. The seven model arguments may be omitted or supplied without being read. |
 | `enabled: true` | Requires the seven model arguments and runs normal preparation; failure remains an error, never a silent disabled result. |
 
-Both return a bounded `detectr.advice-preparation/1` envelope with
+Configured commands return a bounded `detectr.advice-preparation/1` envelope with
 `config_sha256`, `outcome` (`disabled` or `prepared`) and `request`. The host
 retains this envelope, then stores the nested prepared request and accepts the
 digest of its exact stored bytes for `advice-wire`/`advice-check`. Empty matches
 still yield `no_candidates` from `advice-wire`; no inference is needed.
 The Rust API provides `AdviceConfig::admit`, lazy `AdviceConfig::prepare` and
 `AdvicePreparation::request` for the same workflow.
+
+For existing findings, use the native receipt path:
+
+```text
+detectr advice-prepare-receipt --config CONFIG CONFIG_SHA PROFILE PROFILE_SHA RECEIPT RECEIPT_SHA BATCH CONTEXT CONTEXT_SHA ESTIMATORS
+```
+
+A disabled receipt preparation accepts just `--config CONFIG CONFIG_SHA` or the
+complete argument list and reads none of the model/detection inputs. Enabled
+preparation verifies the accepted receipt pin, batch digest and event count,
+observation scope, event references and duplicates. It never loads rules or runs
+Sigma. A zero-match receipt remains empty even if rules would match the batch.
+The host must accept the receipt provenance; a digest does not prove that
+matching occurred or that all logs arrived.
+
+The Rust API uses `RetainedMatches::admit(bytes, accepted_sha256, &batch)` and
+`AdviceRequest::prepare_from_receipt(&profile, &receipt, &batch, context,
+context_sha256, estimators)`. Preparing rechecks batch consistency so callers
+cannot substitute a mutated batch after admission.
 
 This controls new configured preparations. It does not revoke existing requests
 or cancel inference already dispatched. The low-level commands below remain
@@ -96,7 +123,8 @@ detectr advice-check PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_S
 detectr advice-unavailable PROFILE PROFILE_SHA REQUEST REQUEST_SHA REASON
 ```
 
-`advice-prepare` runs the existing finite Sigma evaluator and binds its package
+`advice-prepare` remains a convenience path running the native Sigma evaluator.
+Both preparation paths emit `detectr.advice-request/2` and bind the receipt, package
 and batch digests, tenant, evaluation cutoff, rule/event occurrences, model
 profile and historical context. The host must authorize the package and batch
 using the normal detection boundary. Request artifacts retain those identities;
@@ -125,8 +153,8 @@ A profile uses this closed shape (replace the deployment revision and RS):
 
 `device` is `cpu` or `cuda`; `model_size` is `small`, `medium` or `large`.
 Changing the profile changes its pin and requires a matching historical context.
-Real inference has been qualified with CPU/small and CUDA/large profiles using
-SDM 0.2.1. Select CPU explicitly by setting `device` to `cpu` and `model_size` to
+The maintained adapter supports SDM 0.2.1 with explicit local checkpoints.
+CPU/small and CUDA/large are the live qualification profiles. Select CPU explicitly by setting `device` to `cpu` and `model_size` to
 `small`, with its own accepted revision, profile pin and historical context.
 No automatic CPU fallback or model installation occurs in Detectr.
 
@@ -192,7 +220,7 @@ all candidates with one of `disabled`, `unavailable`, `timeout`,
 Validation requires the exact number of rows, exactly the declared classes,
 finite probabilities in [0,1] summing to one within 0.01, finite nonnegative
 elapsed time, and the configured size/device. Class columns may be reordered:
-scores are always associated by class name. Results retain profile, request,
+scores are always associated by class name. New results use `detectr.advice-result/2` and retain profile, request, receipt,
 context, package, batch and raw response digests. They are advisory artifacts,
 not authenticated proof of model execution.
 
@@ -203,59 +231,38 @@ matching receipt remains usable. Profiles, context, request and response reject
 unknown fields and duplicate JSON keys. Pipelinr owns budgets, retries,
 unavailability policy and custody.
 
-## WASI 0.3 sandboxing and execution status
+## Worker deployment and replay
 
-WASI 0.3 (`wasm32-wasip3`) is the sole selected WASI target. Native execution
-remains available. Sandboxing the Rust preparation/validation logic is good
-practice: explicit host capabilities and resource budgets reduce the impact of
-faulty logic or hostile inputs. Use only the required preopened files, no
-inherited credentials or network access, and finite memory, fuel and time budgets.
-These controls depend on host configuration; see
+The optional [Kumo worker](../adapters/kumo/README.md) reads one minimized wire/2
+artifact and writes one response/2 artifact. An accepted deployment manifest
+selects the logical RS, profile, model revision, CPU/CUDA device, local checkpoint
+path/size/hash, exact software inventory and thread limits. Provision software and
+weights separately; inference neither downloads assets nor falls back to another
+device. The worker validates input before loading the model and emits bounded,
+structured failures. The host supplies memory, execution and network isolation.
+
+Retain the exact request and response bytes before accepting their digests. Replay
+uses `advice-check` on those artifacts without calling the worker again. A new
+inference is a new execution, even with identical inputs; model scores can differ.
+The new strict response checker rejects legacy unbound result objects. Old
+`advice-request/1` artifacts can still be admitted and sent through wire/2, but
+historical unbound-response replay requires its original worker revision. Never
+wrap an old response in invented binding metadata to make it pass current checks.
+
+Pipelinr still needs deployment/task wiring, authorized dispatch, custody and
+failure/replay integration. The worker and Detectr CLI do not implement these
+orchestration responsibilities.
+
+## Native detection and optional sandboxing
+
+RSigma-Antalya runs natively. Preparing advice from an existing receipt does not
+rerun Sigma and needs no RSigma WASI patch. Native preparation and validation are
+the maintained execution path here.
+
+WASI 0.3 is the selected target for an optional separate triage sandbox.
+Sandboxing is good practice: grant only required file access, withhold network
+access and credentials, and bound memory and execution. A triage-only WASI
+component is not implemented by this change. Historical full-CLI portability
+experiments do not qualify the current worker for WASI. Python/PyTorch inference
+remains external and needs its own isolation; see
 [Wasmtime security](https://docs.wasmtime.dev/security.html).
-
-The current preparation command also evaluates Sigma, so the complete CLI
-includes RSigma. A triage boundary consuming existing findings is not yet
-implemented. Python/PyTorch inference runs outside Wasm and needs separate process
-or service isolation. Detectr does not acquire network access to invoke it.
-
-Real CPU/small and CUDA/large inference was qualified with 32 synthetic context
-rows, three queries and one estimator. The WASI 0.3 campaign reused the retained
-responses, checking native/component parity rather than repeating inference.
-One query had missing fields. The CPU process had CUDA hidden, no GPU devices or
-network, cached weights only, two PyTorch threads and a 4 GiB memory ceiling.
-All model parameters were CPU float32. It used the existing CUDA-capable PyTorch
-installation; installing a CPU-only PyTorch distribution was not tested.
-
-The WASI 0.3 campaign used Wasmtime 50.0.2 and Rust nightly-2026-10-29, with a single
-preopened fixture directory, no inherited environment or stdin, no network,
-500 million fuel units, 128 MiB linear memory and a 15-second execution timeout.
-For an already built WASI 0.3 component using the compatible parser candidate,
-the invocation shape is:
-
-```sh
-wasmtime run \
-  -S p3=y,inherit-network=n,tcp=n,udp=n,allow-ip-name-lookup=n,http=n,inherit-env=n,inherit-stdin=n \
-  -W fuel=500000000,max-memory-size=134217728,timeout=15s \
-  --dir ./artifacts::/data detectr-wasip3.wasm \
-  --json-errors advice-wire /data/profile.json PROFILE_SHA /data/request.json REQUEST_SHA
-```
-
-Fuel exhaustion, insufficient memory and unavailable filesystem access were
-verified to fail without a successful receipt. The host must handle those process
-failures through its ordinary task error and budget policy. Successful zero-match
-requests still return `no_candidates` without model dispatch.
-
-With the maintained dependency pin, WASIp3 compilation is blocked by `psm 0.1.32`,
-reached through RSigma's stack handling: its Wasm object expects a global stack pointer, incompatible with
-the [WASIp3 stack ABI](https://doc.rust-lang.org/rustc/platform-support/wasm32-wasip3.html).
-An isolated parser patch enabled actual WASIp3 CLI execution, but it has not been
-adopted into this dependency pin. That experiment is not an inference requirement.
-The CLI qualifications do not establish an advice-specific lo-spec guest or
-Pipelinr's production component ABI.
-
-These checks establish execution and contract behavior, not detection accuracy,
-calibrated maliciousness scores or a CPU/GPU performance comparison. Small and
-large are different models, and repeated inference may change scores; replay
-uses the retained response. GNAP enforcement, training, SDM 0.3, relational/anomaly
-models, automatic pivots and changing deterministic decisions remain outside this
-implementation.

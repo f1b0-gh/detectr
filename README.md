@@ -33,7 +33,8 @@ every field of every log.
 **Optional Kumo advice.** Kumo Tabular, from NVIDIA's
 [Structured Data Models](https://github.com/NVIDIA/structured-data-models), predicts
 labels for table rows using labelled examples. Detectr prepares numerical process
-features and validates returned scores. Predictions remain advisory; cyber
+features from retained matches and validates scores bound to the exact request
+and model profile. Predictions remain advisory; cyber
 detection accuracy is not yet qualified.
 
 Enable or disable preparation per task:
@@ -44,19 +45,21 @@ Enable or disable preparation per task:
 
 Pass this to `advice-prepare --config CONFIG CONFIG_SHA ...`. Disabled preparation
 loads no model inputs; enabled preparation requires an accepted profile and
-context. The profile selects CPU/GPU and model revision. See [advice](docs/advice.md).
+context. The profile selects CPU/GPU and model revision. The optional
+[Kumo worker](adapters/kumo/README.md) loads verified local weights. See
+[advice commands](docs/advice.md), including preparation from existing receipts.
 
 **WASI 0.3 is the selected sandbox target.** Sandboxing preparation and validation
 is good practice: restrict file access, withhold network access and credentials,
-and bound memory and execution. Native execution remains available. WASI 0.3 was
-tested with an isolated dependency fix; production integration remains pending.
+and bound memory and execution. Detection runs natively; a separate triage
+sandbox remains planned and requires no RSigma WASI patch.
 
 ## Integrations
 
 Pipelinr orchestrates tasks and delivery; Enrichr resolves requested facts from
-bounded snapshots. External CPU/GPU services perform inference. Detectr owns no
-scheduler, provider clients or inference transport; production model dispatch
-wiring remains pending.
+bounded snapshots. The optional Kumo worker performs CPU/GPU inference.
+Pipelinr still needs task wiring, authorized dispatch and retained-response replay
+for that worker.
 
 ## Try it
 

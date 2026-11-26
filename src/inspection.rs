@@ -9,7 +9,7 @@ pub fn capabilities() -> Value {
         "entry_contracts":{"sigma":["detectr.package/1","detectr.package/2"],"ioc":["detectr.ioc-package/1","detectr.ioc-package/2"],"batch":["detectr.batch/1"],"stream_task":["detectr.stream-task/1"]},
         "limits":{"artifact_bytes":crate::limits::ARTIFACT_BYTES,"batch_events":crate::limits::BATCH_EVENTS,"event_fields":crate::limits::EVENT_FIELDS,"package_rules":crate::limits::PACKAGE_RULES,"package_checks":crate::limits::PACKAGE_CHECKS,"stream_contributors":crate::limits::STREAM_CONTRIBUTORS},
         "operator_support":"native package admission; SQL source preparation checks backend operator support",
-        "advice":{"config":"detectr.advice-config/1","preparation":"detectr.advice-preparation/1","recipe":"process_summary_v1","network_execution":false,"authorization":"host_and_gnap_rs","max_context_rows":crate::advice::MAX_CONTEXT_ROWS,"max_query_rows":crate::advice::MAX_QUERY_ROWS,"max_response_bytes":crate::advice::MAX_RESPONSE_BYTES},
+        "advice":{"config":"detectr.advice-config/1","preparation":"detectr.advice-preparation/1","wire":"detectr.advice-wire/2","response":"detectr.advice-response/2","retained_matches":true,"recipe":"process_summary_v1","network_execution":false,"authorization":"host_and_gnap_rs","max_context_rows":crate::advice::MAX_CONTEXT_ROWS,"max_query_rows":crate::advice::MAX_QUERY_ROWS,"max_response_bytes":crate::advice::MAX_RESPONSE_BYTES},
         "orchestration":"host_owned"})
 }
 pub fn inspect_package(bytes: &[u8]) -> Result<Value, Error> {

@@ -1,9 +1,9 @@
 mod cli;
 use std::process::ExitCode;
 fn main() -> ExitCode {
-    // Longest command: 11 arguments, optional --json-errors, plus one overflow
+    // Longest command: 12 arguments, optional --json-errors, plus one overflow
     // argument so excess input is rejected rather than silently truncated.
-    let mut args: Vec<_> = std::env::args_os().skip(1).take(13).collect();
+    let mut args: Vec<_> = std::env::args_os().skip(1).take(14).collect();
     let json_errors = args.first().is_some_and(|s| s == "--json-errors");
     if json_errors {
         args.remove(0);

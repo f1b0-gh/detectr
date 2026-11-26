@@ -2,10 +2,12 @@
 mod config;
 mod contract;
 mod features;
+mod receipt;
 mod response;
 pub use config::{AdviceConfig, AdvicePreparation};
 pub use contract::{AdviceRequest, ModelProfile};
 pub use features::ProcessFeatures;
+pub use receipt::RetainedMatches;
 pub use response::UnavailableReason;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +17,7 @@ pub enum Violation {
     Context,
     Features,
     Request,
+    Receipt,
     Response,
     Limit,
 }

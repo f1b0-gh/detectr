@@ -15,6 +15,16 @@ struct Response {
     device: String,
     model_size: String,
 }
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoundResponse {
+    format: String,
+    request_sha256: String,
+    profile_sha256: String,
+    model_revision: String,
+    candidate_ids: Vec<String>,
+    result: Response,
+}
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UnavailableReason {
@@ -25,14 +35,28 @@ pub enum UnavailableReason {
     Unsupported,
 }
 impl AdviceRequest {
-    /// Checks an associated response; the host must bind the transport reply to this request.
+    /// Validate request/model/candidate binding and scores from an accepted service reply.
+    /// The host still owns service authentication and deployment provenance.
     pub fn check_response(
         &self,
         bytes: &[u8],
         accepted_sha256: &str,
     ) -> Result<Value, AdviceError> {
         require(bytes.len() <= MAX_RESPONSE_BYTES, Violation::Limit)?;
-        let response: Response = admitted(bytes, accepted_sha256)?;
+        let bound: BoundResponse = admitted(bytes, accepted_sha256)?;
+        require(
+            bound.format == "detectr.advice-response/2"
+                && bound.request_sha256 == self.pin
+                && bound.profile_sha256 == self.document.profile_sha256
+                && bound.model_revision == self.profile.model_revision()
+                && bound.candidate_ids.iter().map(String::as_str).eq(self
+                    .document
+                    .candidates
+                    .iter()
+                    .map(|c| c.id.as_str())),
+            Violation::Response,
+        )?;
+        let response = bound.result;
         let classes: BTreeSet<_> = response.columns.iter().collect();
         require(
             !self.document.candidates.is_empty()
@@ -83,6 +107,11 @@ impl AdviceRequest {
         Ok(output)
     }
     fn result(&self, outcome: &str) -> Value {
-        json!({"format":"detectr.advice-result/1","outcome":outcome,"request_sha256":self.pin,"profile_sha256":self.document.profile_sha256,"context_sha256":self.document.context_sha256,"package_sha256":self.document.package_sha256,"batch_sha256":self.document.batch_sha256,"tenant":self.document.tenant,"evaluated_at":self.document.evaluated_at})
+        let mut result = json!({"format":"detectr.advice-result/1","outcome":outcome,"request_sha256":self.pin,"profile_sha256":self.document.profile_sha256,"context_sha256":self.document.context_sha256,"package_sha256":self.document.package_sha256,"batch_sha256":self.document.batch_sha256,"tenant":self.document.tenant,"evaluated_at":self.document.evaluated_at});
+        if let Some(pin) = &self.document.receipt_sha256 {
+            result["format"] = json!("detectr.advice-result/2");
+            result["receipt_sha256"] = json!(pin);
+        }
+        result
     }
 }
