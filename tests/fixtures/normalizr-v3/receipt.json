@@ -1,0 +1,20 @@
+{
+  "id": "d1fb453a0e9482733bc2bb2a46554e0acaecb41bc4291032e176aa1bbae94a8f",
+  "source": "file:/home/fimbault/codex/normalizr/fixtures/golden/profiles.ndjson",
+  "input_sha256": "85c0ccbeaa1a8811d878964cc252ddf7267be71755120793ebc924cf3538f5b6",
+  "input_bytes": 1934,
+  "contract": "normalizr.event/3",
+  "mapping": "windows-zeek/3",
+  "implementation_sha256": "92d946b4085c8602cd793bf45aa021a037038fe04ed8e77bd9120e2c8a8274a3",
+  "format": "envelope",
+  "output_sha256": "592c4e7a20dadb808786023c79058785235889bd472d970b2ae1e7a2b12a04bd",
+  "outcomes_sha256": "86168236c6368f4563985419c75d6fe13b99f576bc81e27bb59dd47224af3a55",
+  "layout_sha256": "886138476241d803081973dd0521e1b5e64207ce6de9946e54db182751e9c9c4",
+  "schema_id": "normalizr.windows-zeek/3",
+  "schema_sha256": "e658eb58756a1f412b80b5eb911408431e716dc7cef7d68bda04dcadfe81bf02",
+  "output_format": "jsonl",
+  "records": 9,
+  "accepted": 9,
+  "rejected": 0,
+  "unsupported": 0
+}

@@ -1,0 +1,121 @@
+{
+  "format": "detectr.ioc-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "ab69cc2a5ef7d0efcb65fb0de5155f9b223435e753d43012a540ff33b853bf3e",
+  "steps": [
+    {
+      "accepted_snapshot_sha256": "1a0c7d232f0db4237bcaa5d65f40e20a882cff9f212f33d475624b663e85ac6b",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "22d8709f53f5185a809fc87cf0140d2e2bf809184e1ba3f24e9bc454d5a786da",
+        "batch_sha256": "6fe59c5799b9707d86ea5f9ea3564e34669c907416bc668ade216d509846f879",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "fresh",
+        "coverage": "complete",
+        "coverage_complete": true,
+        "processed": 1,
+        "missing_field_values": 0,
+        "expired_indicators": [],
+        "revoked_indicators": [],
+        "alerts": [
+          {
+            "id": "67c16622ffd155c12654ae371bdc718f1e7ee8a645f90e03e29805ec66e7f3da",
+            "event_id": "log-1",
+            "event_sha256": "e830530a1d2dc82b71478bb6c3a447a2678179258e505335226f750a89747bdc",
+            "matches": [
+              {
+                "indicator_id": "bad-ip",
+                "kind": "ip",
+                "value": "192.0.2.5",
+                "field": "destination.ip",
+                "observed_value": "192.0.2.5",
+                "observed_at": 90,
+                "valid_until": 110
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "accepted_snapshot_sha256": "e72b64b69093ee738936bf6f437bf0fa5ea4ad0e9aba66e030fd9e4086c49001",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "bb1d75f7285c3999afeb95724a5e4ce4515022140755e09f7519e17eb6b72904",
+        "batch_sha256": "6fe59c5799b9707d86ea5f9ea3564e34669c907416bc668ade216d509846f879",
+        "source": "feed",
+        "source_revision": "r2",
+        "feed_status": "fresh",
+        "coverage": "complete",
+        "coverage_complete": true,
+        "processed": 1,
+        "missing_field_values": 0,
+        "expired_indicators": [],
+        "revoked_indicators": [
+          "bad-ip"
+        ],
+        "alerts": []
+      }
+    },
+    {
+      "accepted_snapshot_sha256": "1a0c7d232f0db4237bcaa5d65f40e20a882cff9f212f33d475624b663e85ac6b",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "22d8709f53f5185a809fc87cf0140d2e2bf809184e1ba3f24e9bc454d5a786da",
+        "batch_sha256": "6fe59c5799b9707d86ea5f9ea3564e34669c907416bc668ade216d509846f879",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "fresh",
+        "coverage": "complete",
+        "coverage_complete": true,
+        "processed": 1,
+        "missing_field_values": 0,
+        "expired_indicators": [],
+        "revoked_indicators": [],
+        "alerts": [
+          {
+            "id": "67c16622ffd155c12654ae371bdc718f1e7ee8a645f90e03e29805ec66e7f3da",
+            "event_id": "log-1",
+            "event_sha256": "e830530a1d2dc82b71478bb6c3a447a2678179258e505335226f750a89747bdc",
+            "matches": [
+              {
+                "indicator_id": "bad-ip",
+                "kind": "ip",
+                "value": "192.0.2.5",
+                "field": "destination.ip",
+                "observed_value": "192.0.2.5",
+                "observed_at": 90,
+                "valid_until": 110
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "accepted_snapshot_sha256": "1a0c7d232f0db4237bcaa5d65f40e20a882cff9f212f33d475624b663e85ac6b",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "22d8709f53f5185a809fc87cf0140d2e2bf809184e1ba3f24e9bc454d5a786da",
+        "batch_sha256": "e52646903b785a1731e637533c4bf0a26b313697ee3b832e84b76b636378960a",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "fresh",
+        "coverage": "complete",
+        "coverage_complete": false,
+        "processed": 1,
+        "missing_field_values": 0,
+        "expired_indicators": [
+          "bad-ip"
+        ],
+        "revoked_indicators": [],
+        "alerts": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "format": "detectr.detection-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "f10aa3793e9bc771d3029a1754daa6d232b254c2669abb9029b7b0f8eab0d26b",
+  "guards": [],
+  "receipt": {
+    "format": "detectr.matches/1",
+    "package_sha256": "84066b18cd0a0d47a5b028ecc1b01f97354a67730102aceb793cbd3b42ffb880",
+    "batch_sha256": "0abbe7ce190cec61ff71de681231520a3c3c22444d8542d652e7205922f86345",
+    "mode": "streaming",
+    "processed": 3,
+    "matches": [
+      {
+        "package_sha256": "84066b18cd0a0d47a5b028ecc1b01f97354a67730102aceb793cbd3b42ffb880",
+        "batch_sha256": "0abbe7ce190cec61ff71de681231520a3c3c22444d8542d652e7205922f86345",
+        "rule_id": "executable",
+        "event_id": "b"
+      }
+    ]
+  }
+}

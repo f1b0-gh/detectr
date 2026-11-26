@@ -1,0 +1,37 @@
+{
+  "format": "detectr.projection-plan/1",
+  "id": "zeek-ecs-example",
+  "revision": "1",
+  "schema_id": "normalizr.windows-zeek/3",
+  "schema_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "timestamp_policy": "exact_seconds",
+  "profiles": [
+    {
+      "profile": "zeek/conn",
+      "logsource": {
+        "product": "zeek",
+        "category": "network_connection"
+      },
+      "fields": [
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "path": [
+            "source",
+            "port"
+          ],
+          "field": "SourcePort",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

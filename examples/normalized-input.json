@@ -1,0 +1,44 @@
+{
+  "format": "detectr.normalized-input/1",
+  "tenant": "acme",
+  "source": {
+    "object_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "receipt_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "output_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "outcomes_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "layout_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "schema_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "schema_id": "normalizr.windows-zeek/3",
+    "records": 5,
+    "accepted": 2
+  },
+  "accepted_offset": 0,
+  "rows": [
+    {
+      "ordinal": 0,
+      "profile": "zeek/conn",
+      "payload": {
+        "@timestamp": "1970-01-01T00:00:10.000000000Z",
+        "source": {
+          "port": 443
+        },
+        "destination": {
+          "ip": "192.0.2.5"
+        }
+      }
+    },
+    {
+      "ordinal": 3,
+      "profile": "zeek/conn",
+      "payload": {
+        "@timestamp": "1970-01-01T00:00:11.000000000Z",
+        "source": {
+          "port": 443
+        },
+        "destination": {
+          "ip": "192.0.2.5"
+        }
+      }
+    }
+  ]
+}

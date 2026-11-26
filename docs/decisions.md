@@ -1,0 +1,128 @@
+---
+type: reference
+title: Guarded decisions
+description: Apply a reviewed diagnostic policy to scoped retained facts and citations.
+status: stable
+---
+
+# Guarded decisions
+
+Sigma matching identifies a signal. A reviewed decision policy interprets its
+retained evidence. Baseline `assess`, `assess_sql` and `assess_stream` remain
+conservative: they request context, escalate or report uncertainty. They never
+dismiss. The separate `decide`, `decide_sql`, `decide_stream` and
+`decide_sql_correlation` functions apply
+the explicit profiles below after validating the original match/input.
+
+Pipelinr authenticates and admits the package, policy review and source authorities.
+Detectr checks their domain meaning. A policy hash or an authored `reviewed` label
+alone does not establish authority. A returned decision is not accepted delivery
+or incident closure. IOC alerts and checkpoint acceptance do not wait for it.
+
+## Profiles
+
+| Profile | Required checks | Supported outcome |
+| --- | --- | --- |
+| `escalate_only` | None for the selected rule | Escalation; never dismissal |
+| `approved_diagnostic_v1` | Exactly the four roles below, with event-field subjects | Dismissal only when every obligation is supported under current review |
+| `approved_diagnostic_process_v1` | Same four roles, with binary hash derived from validated process proof | Same guarded exception; explicit [process-to-binary pivot](investigation.md) |
+
+The diagnostic profile retains the old Detect LSASS example as a bounded exception.
+It does not infer benign intent from authorization or establish production accuracy.
+The deployment reviewer must decide whether the exception and source meanings are
+suitable for the exact pinned detection package.
+
+| Role | Required support |
+| --- | --- |
+| `process_provenance` | A process-scoped `provenance` value exactly `sha256:<hash>` naming the hash requested by the same event's hash check |
+| `asset_criticality` | `criticality` equal to 3 for that event's asset |
+| `hash_reputation` | `classification` exactly `approved_diagnostic_binary`, meaning explicit organizational approval for this diagnostic use |
+| `activity_authorization` | `authorization: true`, with the activity subject exactly the original envelope event ID |
+
+The process-derived profile needs no hash in the event; it requires an explicit
+`subject_from` dependency on the process check. Both profiles apply every
+obligation to every participating event.
+
+Generic `benign` reputation, a process name or `resolved` string, an asset tier
+alone, or approval for a different activity cannot satisfy these obligations.
+Process IDs must identify unique process instances within the tenant; source
+adapters and custody must preserve their relationship to original log fields.
+The profile is fixed and versioned; it is not an expression language or a model
+score threshold. The process-creation use case uses `escalate_only` instead.
+
+## Policy and evidence
+
+[The example policy](../examples/decision-policy.json) is a closed
+`detectr.decision-policy/1` document. It names an ID/revision, exact
+`package_sha256`, `rule_id`, `profile` and review:
+
+```json
+{"status":"reviewed","reviewer":"service-owner","reference":"review-record",
+ "reviewed_at":10,"valid_until":30}
+```
+
+Times are Unix seconds. Review is current only in `[reviewed_at, valid_until)` at
+the original evaluation cutoff. Draft, future or expired review returns
+`inconclusive` / `review_required` with no lookup requests. After input admission,
+Detectr stops before resolving facts or constructing citations in that case.
+
+Admit the policy with `DecisionPolicy::admit(&package, bytes, accepted_sha256)`.
+Admit each full Enrichr snapshot with
+`RetainedDecisionEvidence::admit(bytes, accepted_sha256)`. Accepted pins must come
+from independently retained custody, with source and review authentication supplied
+by the host. Do not replace them with hashes calculated from untrusted worker input.
+
+One immutable snapshot version may be selected per source. Detectr resolves its
+own exact requests against the full selected snapshot and applies the shared
+freshness, applicability, subject and conflict checks. This prevents selected
+record subsets or caller-supplied `fresh` / `complete` booleans from bypassing the
+guard. It proves the lookup within the admitted snapshot, not completeness of a
+remote database or authenticity of the source's assertions.
+
+A missing source returns only the relevant requests. A present source with no
+usable facts remains explicit uncertainty. A definite contradictory fact escalates
+and stops further requests; a missing required subject reports uncertainty without
+requesting facts for an invented identity. Pipelinr decides how to acquire evidence
+and handle operational failure. Refresh under a new cutoff is separately admitted
+work; replay uses original policy, source versions and evaluation time.
+
+## Results and proposal verification
+
+The three decision entry points take the same match/input types as their assessment
+counterparts, followed by `&policy` and the retained sources. Correlations require
+all obligations for every distinct participating event. SQL detection assessment retains exact input
+lineage; only Enrichr interval checks use the existing seconds conversion.
+
+`GuardedDecision` is immutable and serializable. It contains the disposition/reason,
+input/package/policy pins, original cutoff, event identities, exact source selection,
+remaining requests and satisfied/contradicted/unknown obligations. Every resolved
+obligation retains its request digest. Source pins remain present even when a lookup
+returns no records. Positive and contrary facts cite the raw accepted snapshot pin,
+canonical snapshot pin, request digest, record ID and record digest.
+
+Recompute the guard from the original accepted inputs, then call
+`guarded.verify_proposal(proposed_bytes)`. It requires the exact bounded output,
+including citations and disposition. An altered policy pin, omitted obligation,
+substituted negative snapshot or model-proposed dismissal is refused. Optional
+future model advice cannot supply source facts or bypass this verification.
+
+At most eight source snapshots and 2 MiB of aggregate original snapshot bytes are
+admitted. Lookups are bounded to 256 distinct requests; retained resolution bytes,
+expanded citations and final output also have explicit 2 MiB bounds. The shared
+JSON parser's limits apply. An overflow is a typed operational error, never silent
+truncation or supported dismissal.
+
+Run the controlled local example with an owned temporary build directory configured:
+
+```sh
+cargo run --locked --example guarded_decision
+```
+
+It uses synthetic review/source artifacts, exercises real Sigma matching, and
+prints the supported diagnostic disposition with four cited obligations. It does
+not authenticate a deployment or qualify operational false-positive rates.
+
+SQL correlations use `decide_sql_correlation` after the
+[SQL evidence adapter](sql-evidence.md) binds complete contributions to retained
+source events. The same policy checks every distinct participating event;
+group/anchor-only receipts cannot be supplied in place of that input.

@@ -1,0 +1,171 @@
+# Maintaining Detectr
+
+Detectr remains one Rust crate and a finite worker. Pipelinr owns scheduling,
+retries, custody and replay. The code is grouped by responsibility so a change to
+package editing, publication or a detection backend can be reviewed in its own module.
+
+| Module | Responsibility |
+| --- | --- |
+| `matching`, `stream`, `ioc` | Sigma matching, checkpointed finite stream tasks and IOC matching |
+| `sql` | SQL admission, corpus selection, task preparation and retained results |
+| `assessment`, `decision`, `guidance` | Evidence assessment, guarded decisions and analyst guidance |
+| `projection`, `coverage` | Normalizr projection and explicit coverage contracts |
+| `publication` | Publication admission, table contracts and pure partition transforms; local file loading is a separate adapter |
+| `contracts`, `limits` | Validated digests, distinct occurrence/representation identities, timestamp units and finite limits |
+| `diagnostics`, `inspection` | Safe diagnostic views and inspection of admitted packages |
+| `tooling` | Optional package authoring and qualification report association; manifest, source loader and assembly have separate modules |
+| `specification` | Bounded observation functions also used by the specification guest |
+
+The existing root exports remain available. `detectr::storage` is an alias of
+`detectr::publication`, so consumers can adopt the new name independently.
+There is no new orchestration layer, table catalog client or enrichment provider.
+
+`ArtifactDigest`, `OccurrenceId` and `NormalizedRecordId` encode as strings and
+validate lowercase SHA-256 hex. Occurrence and representation types have no mutual
+conversion. Publication constructs typed receipt/layout metadata after verifying
+exact artifact bytes, at the existing refusal stages; unknown metadata remains
+extensible. Public stored-event fields remain strings.
+`UnixNanos`, `UnixMicros` and `UnixSeconds` encode as integers. Storage retains
+signed timestamps; conversion to nonnegative evidence time is checked. Nanoseconds
+floor towards negative infinity when converted to storage microseconds. The exact
+event instant is checked against the evaluation instant before rounding to seconds.
+Existing public request fields and wire formats remain unchanged.
+
+SQL corpus selectors are assembled as typed documents, then admitted by the
+maintained runner after Detectr's existing refusal checks.
+Detectr still validates semantic roles and occurrence columns. Selection happens
+before identity checks and correlation; the runner retains the admitted source in
+the prepared query. Publication never chooses the detection corpus.
+
+## Build profiles
+
+| Cargo features | Available worker and CLI |
+| --- | --- |
+| `--no-default-features` | Matching, IOC, finite streaming, projection, decisions, publication and specification observations |
+| `--no-default-features --features authoring` | Core plus package building and qualification |
+| `--no-default-features --features sql` | Core plus SQL preparation and result handling |
+| Default | Both optional features |
+
+`detectr --help` lists the compiled commands. A disabled optional command fails
+with an explicit feature diagnostic before opening its inputs. The CLI is a thin
+adapter over the library; authoring commands live separately from execution.
+
+## Validation
+
+Run from the repository with the pinned Rust toolchain and locked dependencies
+already available. Create an owned, nonsymlink `/tmp/detectr` and an evidence parent:
+
+```sh
+mkdir -p /tmp/detectr local/validation
+python3 scripts/validate.py quick features --evidence local/validation/quick-features-01
+```
+
+The evidence destination must not already exist. Neither the temporary parent
+nor the evidence destination may be inside another validation run. Selected profiles run in order, sharing one target directory. Identical successful
+commands are reused after checking that bound inputs and tools are unchanged.
+External stages each receive a fresh data subdirectory. Each invocation creates a unique
+run under `/tmp/detectr`, sends builds and fixtures there, retains logs, small JSON reports and a
+summary, then removes only that run. Failed commands stop the profile and also
+retain evidence. If evidence retention fails, the temporary run is preserved and
+its path is reported. Caller-provided executables and services are not deleted.
+Rust host tests share the same owned-directory helper; `DETECTR_TEST_ROOT` selects
+a parent under `/tmp/detectr` for direct Cargo invocations.
+
+| Profile | Checks |
+| --- | --- |
+| `quick` | Package formatting, default Rust tests, Python tooling tests without services, strict Clippy |
+| `features` | Tests and strict Clippy for core, authoring, SQL and default builds; native compilation of the specification guest |
+| `lo-spec` | Real verifier execution, native parity and negative qualification controls |
+| `integration` | A selected owned Iceberg campaign: `storage`, `corpus`, `roles` or `conformance`, plus Python table-contract tests |
+
+Native guest compilation does not qualify a WASI component. External profiles
+require their prerequisites explicitly and fail if they are missing:
+
+```sh
+python3 scripts/validate.py lo-spec --evidence local/validation/spec-01 \
+  --detectr /absolute/path/detectr --lo-spec /absolute/path/lo-spec \
+  --worker /absolute/path/worker --assets /absolute/path/assets
+
+# Invoke inside the owned Antalya/Iceberg fixture described in storage.md.
+python3 scripts/validate.py integration --campaign storage \
+  --evidence local/validation/storage-01 --data-budget-bytes 1000000000 \
+  --publication-binary /absolute/path/publication-plan \
+  --test-binary /absolute/path/storage_iceberg_live-test
+```
+
+Integration uses the caller's Python environment with PyArrow and PyIceberg,
+`ANTALYA_TEST_CONTAINER` and `RSIGMA_ICEBERG_CATALOG_URL`. The test binary must be
+built for the selected campaign (`sql_corpus_live`, `sql_roles_live` or `conformance_live` for the other
+campaigns). The fixture driver owns service cleanup. The configurable 1 GB default is a
+fixture-data budget, including the fixture warehouse; compiler output is additional.
+No profile installs packages or starts a shared service implicitly.
+
+Keep generated plans and execution evidence in ignored `local/`. Keep small,
+independent regression fixtures in `tests/fixtures`; remove generated datasets
+and builds after evidence has been retained. Changes to shared primitives should
+exercise invalid inputs and serialization compatibility, while backend changes
+also need their specific identity, coverage and replay tests.
+
+The summary records selected/completed/unrun stages, commands and reuse, source
+and lock hashes, local path package files (including compiled assets), inherited workspace manifests/locks, supplied executables/assets, invoked
+tool hashes and Cargo/Rust versions. A change in bound inputs fails the run even
+when a command was reused. This is evidence of local inputs, not a reproducible
+container or an attestation of remote service identity. Fixture receipts retain
+remote query/source bindings. Native guest compilation remains distinct from
+actual LO/WASI execution.
+
+`--build-budget-bytes` optionally rejects excessive target size **between commands**;
+it is not a filesystem quota. `--evidence-budget-bytes` defaults to 16 MiB and
+covers copied reports/logs plus the provenance summary. Evidence overflow preserves
+the owned run for diagnosis. The separate `--data-budget-bytes` defaults to
+1,000,000,000 bytes and is enforced by the selected fixture campaign. These budgets
+do not limit Docker images, provisioned tools or transient compiler allocations.
+
+## Inspect a deployment
+
+```sh
+detectr capabilities
+detectr inspect local/lsass-built/package.json
+detectr --json-errors inspect local/lsass-built/package.json
+```
+
+Capabilities report the features compiled into this binary, input versions and
+named finite limits. Inspection first admits the Sigma or IOC package, then reports
+its mode, pin and input requirements (log sources, correlations, evidence checks,
+guidance or IOC bindings). It performs no detection and makes no completeness or
+external service availability claim. Native operator support is checked during package admission. SQL backend support
+is checked later, during source preparation; successful inspection alone does not
+prove that a SQL package can be prepared for a given source. Inspection reports
+`source_preparation_required` explicitly for SQL packages.
+
+`--json-errors` must precede the command. It emits one `detectr.diagnostic/1` document
+on stderr on failure; successful stdout stays unchanged. Codes and known field names
+are stable categories, with up to eight cause categories. Messages omit source paths,
+parser contents and event values. The Rust error and its original typed source chain
+remain available; default CLI errors retain the human-readable chain. JSON diagnostics
+are deliberately less detailed than typed errors.
+
+## Shared semantic qualification
+
+`tests/fixtures/conformance` declares expected results independently of the engines.
+`cargo test --test conformance` exercises finite streaming and coverage. The external
+`conformance` campaign executes the same corpus on sealed-hot and pinned Iceberg
+sources through the maintained Runner and requires verified completion receipts.
+It compares event IDs and correlation counts, never cross-engine receipt identities.
+Reports bind the exact corpus and rules embedded in the supplied test binary; stale
+expectations or missing coverage evidence fail the campaign. Native continuations
+restore pinned checkpoint bytes and re-admit packages to test restart behavior.
+
+| Case | Expected distinction |
+| --- | --- |
+| Ordered matches, equal timestamps, no match | Matching IDs and simple event-count correlations agree; zero matches still return a receipt |
+| Window edges | SQL uses a half-open microsecond window; streaming consumes all supplied events through its watermark |
+| Subsecond order | Flooring can create a seconds tie with descending IDs, which streaming refuses |
+| Late arrival and replay | Streaming refuses events behind the accepted checkpoint; a new Iceberg snapshot and separately sealed hot table include the append, while the original versions replay unchanged |
+| Identical occurrence duplicate | Streaming refuses duplicate batch IDs; SQL deduplicates identical representations |
+| Conflicting representation | Both SQL sources must produce the exact identity refusal, rather than an unrelated query failure |
+| Unknown clock, known gap, progress without attestation | Coverage remains insufficient independently of successful detection or a snapshot pin |
+
+The live campaign uses hourly event-time partitions and four tenant buckets on a
+tiny corpus. It checks semantics and retained versions; it establishes neither
+throughput at scale nor general equivalence between all correlation operators.

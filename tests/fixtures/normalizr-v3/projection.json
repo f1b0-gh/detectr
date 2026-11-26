@@ -1,0 +1,775 @@
+{
+  "format": "detectr.projection-plan/1",
+  "id": "normalizr-nine-profile-fixture",
+  "revision": "1",
+  "schema_id": "normalizr.windows-zeek/3",
+  "schema_sha256": "e658eb58756a1f412b80b5eb911408431e716dc7cef7d68bda04dcadfe81bf02",
+  "timestamp_policy": "floor_seconds",
+  "profiles": [
+    {
+      "profile": "sysmon/1",
+      "logsource": {
+        "product": "windows",
+        "category": "process_creation"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "sysmon/3",
+      "logsource": {
+        "product": "network",
+        "category": "connection"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "sysmon/10",
+      "logsource": {
+        "product": "windows",
+        "category": "process_access"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "sysmon/11",
+      "logsource": {
+        "product": "windows",
+        "category": "file_event"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "sysmon/22",
+      "logsource": {
+        "product": "windows",
+        "category": "dns_query"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "security/4624",
+      "logsource": {
+        "product": "windows",
+        "category": "authentication"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "security/4625",
+      "logsource": {
+        "product": "windows",
+        "category": "authentication"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "zeek/conn",
+      "logsource": {
+        "product": "network",
+        "category": "connection"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "profile": "zeek/dns",
+      "logsource": {
+        "product": "network",
+        "category": "dns"
+      },
+      "fields": [
+        {
+          "path": [
+            "event",
+            "code"
+          ],
+          "field": "event.code",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "entity_id"
+          ],
+          "field": "process.entity_id",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "process",
+            "executable"
+          ],
+          "field": "process.executable",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "host",
+            "name"
+          ],
+          "field": "host.name",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "ip"
+          ],
+          "field": "destination.ip",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "destination",
+            "port"
+          ],
+          "field": "destination.port",
+          "kind": "integer",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "target_executable"
+          ],
+          "field": "TargetImage",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "path": [
+            "ecspect",
+            "target",
+            "sysmon_process_access",
+            "granted_access"
+          ],
+          "field": "GrantedAccess",
+          "kind": "integer",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

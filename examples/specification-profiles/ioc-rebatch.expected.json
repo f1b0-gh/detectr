@@ -1,0 +1,79 @@
+{
+  "format": "detectr.ioc-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "306a1ac8e6563666d3741751f2dfd819abfee9de56201396e4420bdc8b9f4761",
+  "steps": [
+    {
+      "accepted_snapshot_sha256": "1a0c7d232f0db4237bcaa5d65f40e20a882cff9f212f33d475624b663e85ac6b",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "22d8709f53f5185a809fc87cf0140d2e2bf809184e1ba3f24e9bc454d5a786da",
+        "batch_sha256": "6fe59c5799b9707d86ea5f9ea3564e34669c907416bc668ade216d509846f879",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "fresh",
+        "coverage": "complete",
+        "coverage_complete": true,
+        "processed": 1,
+        "missing_field_values": 0,
+        "expired_indicators": [],
+        "revoked_indicators": [],
+        "alerts": [
+          {
+            "id": "67c16622ffd155c12654ae371bdc718f1e7ee8a645f90e03e29805ec66e7f3da",
+            "event_id": "log-1",
+            "event_sha256": "e830530a1d2dc82b71478bb6c3a447a2678179258e505335226f750a89747bdc",
+            "matches": [
+              {
+                "indicator_id": "bad-ip",
+                "kind": "ip",
+                "value": "192.0.2.5",
+                "field": "destination.ip",
+                "observed_value": "192.0.2.5",
+                "observed_at": 90,
+                "valid_until": 110
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "accepted_snapshot_sha256": "1a0c7d232f0db4237bcaa5d65f40e20a882cff9f212f33d475624b663e85ac6b",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "22d8709f53f5185a809fc87cf0140d2e2bf809184e1ba3f24e9bc454d5a786da",
+        "batch_sha256": "8efe35aa9035a2be9853bbdfbc43eb34142d62c9153054317919141226cc20a3",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "fresh",
+        "coverage": "complete",
+        "coverage_complete": true,
+        "processed": 2,
+        "missing_field_values": 0,
+        "expired_indicators": [],
+        "revoked_indicators": [],
+        "alerts": [
+          {
+            "id": "67c16622ffd155c12654ae371bdc718f1e7ee8a645f90e03e29805ec66e7f3da",
+            "event_id": "log-1",
+            "event_sha256": "e830530a1d2dc82b71478bb6c3a447a2678179258e505335226f750a89747bdc",
+            "matches": [
+              {
+                "indicator_id": "bad-ip",
+                "kind": "ip",
+                "value": "192.0.2.5",
+                "field": "destination.ip",
+                "observed_value": "192.0.2.5",
+                "observed_at": 90,
+                "valid_until": 110
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

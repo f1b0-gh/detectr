@@ -1,0 +1,173 @@
+---
+type: reference
+title: Streaming checkpoints
+description: Run finite ordered Sigma steps and restore accepted correlation state.
+status: stable
+---
+
+# Streaming checkpoints
+
+Use streaming when observations must accumulate as logs arrive. Detectr evaluates
+one finite ordered step and returns matches plus a proposed checkpoint. Pipelinr
+owns partition scheduling, custody, acceptance, retries and delivery. A resident
+process is optional; this API needs no daemon.
+
+Use `detectr.package/2` with `mode: "streaming"` for this protocol. Keep ordinary
+Sigma YAML in `rules`: detections select events and correlations combine them.
+Version 1 remains the stateless `match` / SQL profile. No mode switches silently.
+
+The [example package](../examples/stream-package.json) alerts on two blocked
+connections for the same host within ten seconds. Its first event produces a
+successful zero-match receipt and retains the count:
+
+```sh
+cargo run --locked -- stream examples/stream-package.json examples/stream-task.json
+```
+
+The response contains `receipt` and `checkpoint`. The library entry point is
+`run_stream(&package, &task, predecessor)`. To resume from custody:
+
+```sh
+detectr stream PACKAGE TASK CHECKPOINT ACCEPTED_SHA256
+```
+
+`ACCEPTED_SHA256` must come from the coordinator's independently accepted record.
+It is the digest of the exact checkpoint bytes, not evidence that those bytes
+are trustworthy. With the library, retain `enrichr::encode(&result.checkpoint)`
+without reformatting: its digest is `receipt.checkpoint_sha256`. Reformatting JSON
+changes that digest. CLI callers must extract and retain the exact serialized
+checkpoint object or use the same encoder; a pretty-printed extraction will not
+match the receipt. `StreamCheckpoint::restore(bytes, accepted_sha256)` verifies
+this custody binding; `run_stream` also checks package, tenant, stream and state.
+
+A task contains `format: "detectr.stream-task/1"`, `stream_id`, `from_offset`,
+`predecessor_sha256`, `watermark` and an ordinary Detectr `batch`. Genesis starts
+at offset zero with no predecessor. Every successor names the accepted checkpoint
+and its `next_offset`. Offsets count events in that stream; source adapters own
+the mapping to source cursors and globally stable event IDs.
+
+Events must be strictly ordered by `(at, id)`, including across checkpoints.
+All times are nonnegative Unix seconds. Events must be at or above the previous
+watermark and at or below the new watermark; equality at the watermark is allowed.
+The watermark must not exceed the batch's `evaluated_at` or `i64::MAX / 2`.
+An empty successor must advance the watermark: it expires old windows without
+inventing a matching event. Late or unordered work is refused. The coordinator
+must choose a separate replay/correction policy instead of silently inserting it.
+
+The receipt binds the package, task, tenant/stream, predecessor, consumed offset
+interval, watermark, original `evaluated_at`, processed count, matches and successor digest. Retrying the
+same predecessor/task produces the same artifacts. Match identities survive
+rebatching of the same ordered history and bind the triggering event and emission
+ordinal. They do not provide global deduplication for a source that changes its
+IDs. A correlation includes its group, aggregate, window and matching event
+references. References preserve multiplicity; value/numeric aggregates can ignore
+missing fields even though those matched events appear in the reference list.
+Payload `id` fields cannot replace source-envelope identity.
+
+The current profile supports first-level sliding `event_count`, `value_count`,
+`temporal`, `temporal_ordered`, `value_sum`, `value_avg`, `value_percentile` and
+`value_median`. A window includes the exact lower boundary (`at - timespan`).
+Explicit unique rule IDs are required and correlations reference detection IDs.
+RSigma's `generate` behavior controls emission of referenced base detections;
+unreferenced detections can emit normally. State includes windows, matching
+references and suppression deadlines. Suppression survives window expiry and
+reset; reset clears the matched window. Neither option requires a timer daemon.
+
+Optional `stream` settings default to:
+
+```json
+{"max_groups":256,"max_entries":4096,"suppress_seconds":0,"reset_on_match":false}
+```
+
+Limits can be lowered, not raised. The group bound covers retained rule/group
+pairs; the entry bound applies independently to all window entries and all
+matching references. There are at most 32 detections, eight correlations, eight
+group fields, 256 input events and 256 emitted matches per step. Windows and
+suppression are bounded to 86,400 seconds. Encoded tasks/results/checkpoints also
+use the shared 2 MiB and JSON parser limits. A breach refuses the entire step;
+the original checkpoint remains usable. State is never silently truncated.
+
+Aliases, chained correlations, other window modes, filters and custom engine
+attributes are refused. Version-2 checks may target detection or correlation IDs;
+assessment runs independently after matching, as described below.
+Checkpoint schema/profile and package revision
+are pinned. Rule changes require a coordinator-controlled reset, rebuild or a
+separately qualified migration. Upstream snapshot compatibility is not promised
+across dependency upgrades.
+
+The host must atomically accept at most one successor for a partition/predecessor,
+retain its receipt and state, and separately reconcile delivery. Detectr does not
+implement that store or prove cross-worker exclusion. Pipelinr now provides
+`pipeline::accept_stream_evaluation` to retain the exact receipt, checkpoint and
+findings together and reconstruct pending deliveries after restart. Use one
+canonical custody root per partition/predecessor; production scheduling and
+destination adapters remain host responsibilities. See the
+[Pipelinr contracts](../../pipelinr/docs/pipeline-contracts.md). Enrichment and comparison run as independent
+follow-up tasks and do not hold checkpoint advancement open.
+
+## Targeted checks after a correlation
+
+A correlation can refer to several logs from earlier steps. A check for that
+correlation applies to **every distinct referenced event**, using its own subject
+and event time. Repeated references remain in the match, but identical requests
+share a reply. The same subject at different event times needs separate requests.
+For example, a CMDB check for two connections at 10:00 and 10:05 must validate
+applicability at both times. A missing subject is labelled with its event ID.
+
+Use the ordinary package `checks` syntax with the correlation's rule ID:
+
+```json
+{"rule_id":"repeated-block","role":"asset_criticality","source":"cmdb",
+ "subject_field":"host","max_age":300}
+```
+
+The library flow is:
+
+1. Accept and retain the streaming receipt and checkpoint in Pipelinr.
+2. Restore the receipt with `RetainedStreamReceipt::admit(bytes, accepted_sha256)`.
+3. Restore source events with `RetainedStreamEvents::admit(bytes, accepted_sha256)`.
+   The `detectr.stream-events/1` document contains `tenant`, `stream_id` and an
+   `events` array using the same event shape as input batches. Include the trigger
+   and all referenced events, even when they came from earlier steps.
+4. Call `receipt.assessment_inputs(&package, &events)` and retain each returned
+   immutable input. Missing or mismatched events refuse preparation of the whole
+   set. A zero-match receipt returns an empty set.
+5. Call `assess_stream(&package, &input, &evidence)`. Pipelinr schedules the returned
+   Enrichr requests and resumes with their retained replies. An accepted input
+   restores through `StreamAssessmentInput::restore(bytes, accepted_sha256)`.
+
+Accepted digests must come from independently retained custody. A digest computed
+from an arbitrary supplied receipt is not proof that Detectr ran it. Likewise, the
+host must authenticate the projection's relationship to original source events.
+Detectr checks tenant/stream/package, event identities/times and the occurrence
+hash over the triggering event and match. A correlation's older references do not
+hash their full payloads, so IDs alone cannot establish historical field provenance.
+
+Inputs preserve the original receipt's evaluation cutoff, task/checkpoint pins,
+full match and retained-source digest. No current-time lookup replaces the original
+selection on resume. The bridge does not rematch events or advance detector state.
+A refresh under a new knowledge cutoff is separately admitted work.
+
+Assessments return `needs_evidence`, `inconclusive` or `escalate`, with the original
+match, requested checks and retained replies. Freshness, applicability, subject and
+returned facts use the same independent checks as stateless and SQL assessment.
+Missing, stale and conflicting replies remain explicit. Complete replies do not
+imply benignness, full source coverage or permission to dismiss an alert.
+
+Assessment projections hold at most 4,096 unique events. A match may retain up to
+8,192 references; repeated references do not consume distinct-event slots. Each
+assessment allows at most 256 unique requests and 256 replies, with the shared
+2 MiB and JSON limits on inputs, aggregate prepared inputs and output. An excess
+is an explicit error. Assessment errors do not invalidate or hold open the
+already-completed streaming checkpoint.
+
+Run the local two-step example from Detectr's repository with an owned temporary
+build directory configured:
+
+```sh
+cargo run --locked --example stream_assessment
+```
+
+It retains a two-event correlation, resolves two time-scoped CMDB checks from a
+local fixture and prints an `escalate` assessment. Its locally computed pins are
+fixture plumbing; production callers must use independently accepted references.

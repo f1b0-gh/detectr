@@ -1,0 +1,27 @@
+{
+  "format": "detectr.detection-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "17227b81ec58adbf417398038eab8bdfe76798bc6718f2c848fd6f394b25a933",
+  "guards": [],
+  "receipt": {
+    "format": "detectr.matches/1",
+    "package_sha256": "84066b18cd0a0d47a5b028ecc1b01f97354a67730102aceb793cbd3b42ffb880",
+    "batch_sha256": "1d2abdecaf9d8d621d1872c99156e882196c047200ead802b1f10f83da808a2a",
+    "mode": "streaming",
+    "processed": 3,
+    "matches": [
+      {
+        "package_sha256": "84066b18cd0a0d47a5b028ecc1b01f97354a67730102aceb793cbd3b42ffb880",
+        "batch_sha256": "1d2abdecaf9d8d621d1872c99156e882196c047200ead802b1f10f83da808a2a",
+        "rule_id": "executable",
+        "event_id": "a"
+      },
+      {
+        "package_sha256": "84066b18cd0a0d47a5b028ecc1b01f97354a67730102aceb793cbd3b42ffb880",
+        "batch_sha256": "1d2abdecaf9d8d621d1872c99156e882196c047200ead802b1f10f83da808a2a",
+        "rule_id": "executable",
+        "event_id": "b"
+      }
+    ]
+  }
+}

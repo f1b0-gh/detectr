@@ -1,0 +1,19 @@
+{
+  "format": "detectr.batch/1",
+  "tenant": "acme",
+  "evaluated_at": 100,
+  "events": [
+    {
+      "id": "event-1",
+      "at": 90,
+      "logsource": {
+        "product": "windows",
+        "category": "process_creation"
+      },
+      "fields": {
+        "CommandLine": "cmd /c whoami",
+        "host.id": "asset-1"
+      }
+    }
+  ]
+}

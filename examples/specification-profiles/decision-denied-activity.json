@@ -1,0 +1,207 @@
+{
+  "format": "detectr.detection-spec-case/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "package": {
+    "format": "detectr.package/1",
+    "id": "lsass-with-guidance",
+    "revision": "1",
+    "mode": "streaming",
+    "rules": "title: LSASS access\nid: lsass\nlogsource: {product: windows, category: process_access}\ndetection: {sel: {TargetImage|endswith: '\\lsass.exe'}, condition: sel}\n",
+    "checks": [
+      {
+        "rule_id": "lsass",
+        "role": "process_provenance",
+        "source": "process",
+        "subject_field": "process.id",
+        "max_age": 30
+      },
+      {
+        "rule_id": "lsass",
+        "role": "asset_criticality",
+        "source": "asset",
+        "subject_field": "host.id",
+        "max_age": 30
+      },
+      {
+        "rule_id": "lsass",
+        "role": "hash_reputation",
+        "source": "binary",
+        "max_age": 30,
+        "subject_from": {
+          "kind": "process_sha256",
+          "source": "process"
+        }
+      },
+      {
+        "rule_id": "lsass",
+        "role": "activity_authorization",
+        "source": "activity",
+        "subject_field": "activity.id",
+        "max_age": 30
+      }
+    ],
+    "guidance": [
+      {
+        "rule_id": "lsass",
+        "guide_sha256": "7295ec61d48843037ca467a9168dcade0f0509873ab50086bdbbc4ae3a55bed3"
+      }
+    ]
+  },
+  "batch": {
+    "format": "detectr.batch/1",
+    "tenant": "acme",
+    "evaluated_at": 20,
+    "events": [
+      {
+        "id": "e1",
+        "at": 15,
+        "logsource": {
+          "product": "windows",
+          "category": "process_access"
+        },
+        "fields": {
+          "TargetImage": "C:\\Windows\\System32\\lsass.exe",
+          "process.id": "process-1",
+          "host.id": "asset-1",
+          "activity.id": "e1"
+        }
+      }
+    ]
+  },
+  "guards": [
+    {
+      "policy": {
+        "document": {
+          "format": "detectr.decision-policy/1",
+          "id": "reviewed-process-pivot",
+          "revision": "1",
+          "package_sha256": "239777b33f551694397f5a2849830c14a8a4a2267b7ba5c24908c5969612d38a",
+          "rule_id": "lsass",
+          "profile": "approved_diagnostic_process_v1",
+          "review": {
+            "status": "reviewed",
+            "reviewer": "fixture-service-owner",
+            "reference": "synthetic-review-only",
+            "reviewed_at": 10,
+            "valid_until": 30
+          }
+        },
+        "accepted_sha256": "9bcebee168d4d3e428a87dd075821cbac1d260f3ac4b4b419feceb1c93850c6c"
+      },
+      "snapshots": [
+        {
+          "document": {
+            "format": "enrichr.snapshot/1",
+            "source": "process",
+            "revision": "fixture-1",
+            "records": [
+              {
+                "id": "process-record",
+                "tenant": "acme",
+                "role": "process_provenance",
+                "subject": {
+                  "kind": "process",
+                  "value": "process-1"
+                },
+                "value": {
+                  "kind": "provenance",
+                  "value": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "observed_at": 10,
+                "retrieved_at": 12,
+                "applies_from": 0,
+                "applies_until": 25,
+                "expires_at": 40
+              }
+            ]
+          },
+          "accepted_sha256": "a9cd18c793347f7b0f526acfef35ece2f8a58f75f3b90a594de86ed4ec1b06b5"
+        },
+        {
+          "document": {
+            "format": "enrichr.snapshot/1",
+            "source": "asset",
+            "revision": "fixture-1",
+            "records": [
+              {
+                "id": "asset-record",
+                "tenant": "acme",
+                "role": "asset_criticality",
+                "subject": {
+                  "kind": "asset",
+                  "value": "asset-1"
+                },
+                "value": {
+                  "kind": "criticality",
+                  "value": 3
+                },
+                "observed_at": 10,
+                "retrieved_at": 12,
+                "applies_from": 0,
+                "applies_until": 25,
+                "expires_at": 40
+              }
+            ]
+          },
+          "accepted_sha256": "9a3e0c81a3459154f9491e5e03c3a06cedb0c63811c0bce4c7e27cacede08472"
+        },
+        {
+          "document": {
+            "format": "enrichr.snapshot/1",
+            "source": "binary",
+            "revision": "fixture-1",
+            "records": [
+              {
+                "id": "binary-record",
+                "tenant": "acme",
+                "role": "hash_reputation",
+                "subject": {
+                  "kind": "hash",
+                  "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "value": {
+                  "kind": "classification",
+                  "value": "approved_diagnostic_binary"
+                },
+                "observed_at": 10,
+                "retrieved_at": 12,
+                "applies_from": 0,
+                "applies_until": 25,
+                "expires_at": 40
+              }
+            ]
+          },
+          "accepted_sha256": "3b909290e19ccdd5c5527c51580f69428b7e669edc31b0467b76058b3005c06b"
+        },
+        {
+          "document": {
+            "format": "enrichr.snapshot/1",
+            "source": "activity",
+            "revision": "fixture-1",
+            "records": [
+              {
+                "id": "activity-record",
+                "tenant": "acme",
+                "role": "activity_authorization",
+                "subject": {
+                  "kind": "activity",
+                  "value": "e1"
+                },
+                "value": {
+                  "kind": "authorization",
+                  "value": false
+                },
+                "observed_at": 10,
+                "retrieved_at": 12,
+                "applies_from": 0,
+                "applies_until": 25,
+                "expires_at": 40
+              }
+            ]
+          },
+          "accepted_sha256": "07431767647eaa3c7d90c3293b35e35a620ffd2cd0172dd7bafd08d33ce5d4dc"
+        }
+      ]
+    }
+  ]
+}

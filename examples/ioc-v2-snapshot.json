@@ -1,0 +1,29 @@
+{
+  "format": "detectr.ioc-snapshot/2",
+  "tenant": "acme",
+  "source": "threat-feed",
+  "revision": "feed-v2",
+  "coverage": "complete",
+  "retrieved_at": 95,
+  "expires_at": 130,
+  "indicators": [
+    {
+      "id": "network-1",
+      "kind": "ip_prefix",
+      "value": "192.0.2.0/24",
+      "observed_at": 90,
+      "applies_from": 80,
+      "applies_until": 120,
+      "expires_at": 115
+    },
+    {
+      "id": "endpoint-1",
+      "kind": "endpoint",
+      "value": "tcp://192.0.2.5:443",
+      "observed_at": 90,
+      "applies_from": 80,
+      "applies_until": 120,
+      "expires_at": 115
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "format": "detectr.stream-task/1",
+  "stream_id": "network-1",
+  "from_offset": 0,
+  "predecessor_sha256": null,
+  "watermark": 10,
+  "batch": {
+    "format": "detectr.batch/1",
+    "tenant": "example",
+    "evaluated_at": 20,
+    "events": [
+      {
+        "id": "event-1",
+        "at": 10,
+        "logsource": {
+          "product": "network",
+          "category": "connection"
+        },
+        "fields": {
+          "action": "blocked",
+          "host": "gateway"
+        }
+      }
+    ]
+  }
+}

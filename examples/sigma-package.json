@@ -1,0 +1,16 @@
+{
+  "format": "detectr.package/1",
+  "id": "whoami-context",
+  "revision": "v1",
+  "mode": "streaming",
+  "rules": "title: Whoami\nid: whoami\nlogsource: {product: windows, category: process_creation}\ndetection:\n  selected:\n    CommandLine|contains: whoami\n  condition: selected\n",
+  "checks": [
+    {
+      "rule_id": "whoami",
+      "role": "asset_criticality",
+      "source": "cmdb",
+      "subject_field": "host.id",
+      "max_age": 20
+    }
+  ]
+}

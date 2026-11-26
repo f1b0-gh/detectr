@@ -1,0 +1,199 @@
+{
+  "format": "detectr.detection-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "1d27f9e4d2fc5a365d7ab88c9cd87d99309b0d0f8da9eceb9ac505cc51bdcb71",
+  "receipt": {
+    "format": "detectr.matches/1",
+    "package_sha256": "239777b33f551694397f5a2849830c14a8a4a2267b7ba5c24908c5969612d38a",
+    "batch_sha256": "ee0386160b230ba436b5cb2462a08e98aa364d0fadd6b589968f8be8a55f1286",
+    "mode": "streaming",
+    "processed": 1,
+    "matches": [
+      {
+        "package_sha256": "239777b33f551694397f5a2849830c14a8a4a2267b7ba5c24908c5969612d38a",
+        "batch_sha256": "ee0386160b230ba436b5cb2462a08e98aa364d0fadd6b589968f8be8a55f1286",
+        "rule_id": "lsass",
+        "event_id": "e1"
+      }
+    ]
+  },
+  "guards": [
+    {
+      "policy_sha256": "9bcebee168d4d3e428a87dd075821cbac1d260f3ac4b4b419feceb1c93850c6c",
+      "rule_id": "lsass",
+      "decisions": [
+        {
+          "format": "detectr.guarded-decision/1",
+          "package_sha256": "239777b33f551694397f5a2849830c14a8a4a2267b7ba5c24908c5969612d38a",
+          "policy_sha256": "9bcebee168d4d3e428a87dd075821cbac1d260f3ac4b4b419feceb1c93850c6c",
+          "profile": "approved_diagnostic_process_v1",
+          "input_sha256": "30629331e9584ca40f582b3e798c49e71737a59fcbe0959dc6854ef9e0301a8f",
+          "tenant": "acme",
+          "evaluated_at": 20,
+          "rule_id": "lsass",
+          "event_ids": [
+            "e1"
+          ],
+          "disposition": "inconclusive",
+          "reason": "evidence_unavailable",
+          "sources": [
+            {
+              "source": "activity",
+              "accepted_snapshot_sha256": "b33dfcd7eb0f02e8f228b27ede5ce02764c263702db080ec4007e3c168bbe441",
+              "snapshot_sha256": "cd7f31eeddfb8c2505dcb87cc76f7b55670958f2d2fde837435c92ee6c872c1e"
+            },
+            {
+              "source": "asset",
+              "accepted_snapshot_sha256": "8ffde44f35d5635cfb47acd2f36b0ad579356774d9ff1ce80e7b1f7c2f4fd6a5",
+              "snapshot_sha256": "0936328b05cfd6a0a5ba073241fbf5360f6468607b7a78eea91e6c567cd0c567"
+            },
+            {
+              "source": "binary",
+              "accepted_snapshot_sha256": "3b909290e19ccdd5c5527c51580f69428b7e669edc31b0467b76058b3005c06b",
+              "snapshot_sha256": "f2ace4a535c95066f19798a6936d0eefc86a4efbad0b834b0b294664a20fdda5"
+            },
+            {
+              "source": "process",
+              "accepted_snapshot_sha256": "a9cd18c793347f7b0f526acfef35ece2f8a58f75f3b90a594de86ed4ec1b06b5",
+              "snapshot_sha256": "f508a91914624685fa92db6a2b407c35d972a1637ee0f44646dc228bd483c172"
+            }
+          ],
+          "obligations": [
+            {
+              "event_id": "e1",
+              "event_at": 15,
+              "role": "process_provenance",
+              "source": "process",
+              "subject": {
+                "kind": "process",
+                "value": "process-1"
+              },
+              "expected": {
+                "kind": "provenance",
+                "value": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "status": "satisfied",
+              "source_status": "available",
+              "request_sha256": "6208e306d5856e3c62afd09764053d5f956e265b4aa761869a01cac974739130",
+              "citations": [
+                {
+                  "accepted_snapshot_sha256": "a9cd18c793347f7b0f526acfef35ece2f8a58f75f3b90a594de86ed4ec1b06b5",
+                  "snapshot_sha256": "f508a91914624685fa92db6a2b407c35d972a1637ee0f44646dc228bd483c172",
+                  "request_sha256": "6208e306d5856e3c62afd09764053d5f956e265b4aa761869a01cac974739130",
+                  "record_id": "process-record",
+                  "record_sha256": "2ff613b9d967e529cb2078a558410fce39e34648d1a3a0a7cbb7624b8eebd716",
+                  "fact": {
+                    "kind": "provenance",
+                    "value": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                }
+              ]
+            },
+            {
+              "event_id": "e1",
+              "event_at": 15,
+              "role": "asset_criticality",
+              "source": "asset",
+              "subject": {
+                "kind": "asset",
+                "value": "asset-1"
+              },
+              "expected": {
+                "kind": "criticality",
+                "value": 3
+              },
+              "status": "unknown",
+              "source_status": "conflict",
+              "request_sha256": "8dbe3015d0245deed3029cfe4713ba01abf5f9b410bc5820181afd499c7de667",
+              "citations": [
+                {
+                  "accepted_snapshot_sha256": "8ffde44f35d5635cfb47acd2f36b0ad579356774d9ff1ce80e7b1f7c2f4fd6a5",
+                  "snapshot_sha256": "0936328b05cfd6a0a5ba073241fbf5360f6468607b7a78eea91e6c567cd0c567",
+                  "request_sha256": "8dbe3015d0245deed3029cfe4713ba01abf5f9b410bc5820181afd499c7de667",
+                  "record_id": "asset-record",
+                  "record_sha256": "65f7ade39c0b462dac033bf873e11e384718b95b3f2e2925f8ccf9042472884b",
+                  "fact": {
+                    "kind": "criticality",
+                    "value": 3
+                  }
+                },
+                {
+                  "accepted_snapshot_sha256": "8ffde44f35d5635cfb47acd2f36b0ad579356774d9ff1ce80e7b1f7c2f4fd6a5",
+                  "snapshot_sha256": "0936328b05cfd6a0a5ba073241fbf5360f6468607b7a78eea91e6c567cd0c567",
+                  "request_sha256": "8dbe3015d0245deed3029cfe4713ba01abf5f9b410bc5820181afd499c7de667",
+                  "record_id": "conflicting-asset",
+                  "record_sha256": "9ab7431e212cd53a4a57a6bebec74b858f75be7568a3cf73440b0d2fc928ffe9",
+                  "fact": {
+                    "kind": "criticality",
+                    "value": 4
+                  }
+                }
+              ]
+            },
+            {
+              "event_id": "e1",
+              "event_at": 15,
+              "role": "hash_reputation",
+              "source": "binary",
+              "subject": {
+                "kind": "hash",
+                "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "expected": {
+                "kind": "classification",
+                "value": "approved_diagnostic_binary"
+              },
+              "status": "satisfied",
+              "source_status": "available",
+              "request_sha256": "a8958b9f215d7de995e3f280e73c25ce67d3f43d07138d25c85ced9ec0286da2",
+              "citations": [
+                {
+                  "accepted_snapshot_sha256": "3b909290e19ccdd5c5527c51580f69428b7e669edc31b0467b76058b3005c06b",
+                  "snapshot_sha256": "f2ace4a535c95066f19798a6936d0eefc86a4efbad0b834b0b294664a20fdda5",
+                  "request_sha256": "a8958b9f215d7de995e3f280e73c25ce67d3f43d07138d25c85ced9ec0286da2",
+                  "record_id": "binary-record",
+                  "record_sha256": "9ae5fd474652be4e17b983ae022a56d5d0f7ebed6ddc51024493b1892c1d071f",
+                  "fact": {
+                    "kind": "classification",
+                    "value": "approved_diagnostic_binary"
+                  }
+                }
+              ]
+            },
+            {
+              "event_id": "e1",
+              "event_at": 15,
+              "role": "activity_authorization",
+              "source": "activity",
+              "subject": {
+                "kind": "activity",
+                "value": "e1"
+              },
+              "expected": {
+                "kind": "authorization",
+                "value": true
+              },
+              "status": "satisfied",
+              "source_status": "available",
+              "request_sha256": "7939dcfcfa26173a655711cc3a5ef8f05d7a27659b6b8956ff684757ed3a2979",
+              "citations": [
+                {
+                  "accepted_snapshot_sha256": "b33dfcd7eb0f02e8f228b27ede5ce02764c263702db080ec4007e3c168bbe441",
+                  "snapshot_sha256": "cd7f31eeddfb8c2505dcb87cc76f7b55670958f2d2fde837435c92ee6c872c1e",
+                  "request_sha256": "7939dcfcfa26173a655711cc3a5ef8f05d7a27659b6b8956ff684757ed3a2979",
+                  "record_id": "activity-record",
+                  "record_sha256": "c8097a5a9dde45ff52c090646c2a8b41d1bc6c23cab164c46ef522aa495a8115",
+                  "fact": {
+                    "kind": "authorization",
+                    "value": true
+                  }
+                }
+              ]
+            }
+          ],
+          "requests": []
+        }
+      ]
+    }
+  ]
+}

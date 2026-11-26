@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "bindings": {
+    "detectr.decision": {
+      "target": "wasip3",
+      "component": "references/detectr-spec.wasm",
+      "export": "evaluate"
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "batch_sha256": "9cc658fc94c128a3138d18eb5a401d0739927e9023b9970caf98494e31f76d2c",
+  "snapshots_sha256": "7195bb21863146de835da15b47a28e6ae14e7edcfc23fc386c5b7cb7b3b7ecf3",
+  "cases": [
+    {
+      "id": "approved",
+      "change": {
+        "kind": "none"
+      },
+      "expected": "dismiss",
+      "expected_requests": []
+    },
+    {
+      "id": "missing-process",
+      "change": {
+        "kind": "missing",
+        "source": "process"
+      },
+      "expected": "needs_evidence",
+      "expected_requests": [
+        {
+          "tenant": "acme",
+          "subject": {
+            "kind": "process",
+            "value": "process-1"
+          },
+          "role": "process_provenance",
+          "source": "process",
+          "event_at": 15,
+          "evaluated_at": 20,
+          "max_age": 30
+        }
+      ]
+    },
+    {
+      "id": "missing-binary",
+      "change": {
+        "kind": "missing",
+        "source": "binary"
+      },
+      "expected": "needs_evidence",
+      "expected_requests": [
+        {
+          "tenant": "acme",
+          "subject": {
+            "kind": "hash",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "role": "hash_reputation",
+          "source": "binary",
+          "event_at": 15,
+          "evaluated_at": 20,
+          "max_age": 30
+        }
+      ]
+    },
+    {
+      "id": "expired-process",
+      "change": {
+        "kind": "expired",
+        "source": "process"
+      },
+      "expected": "inconclusive",
+      "expected_requests": []
+    },
+    {
+      "id": "expired-activity",
+      "change": {
+        "kind": "expired",
+        "source": "activity"
+      },
+      "expected": "inconclusive",
+      "expected_requests": []
+    },
+    {
+      "id": "other-process",
+      "change": {
+        "kind": "wrong_subject",
+        "source": "process"
+      },
+      "expected": "inconclusive",
+      "expected_requests": []
+    },
+    {
+      "id": "other-activity",
+      "change": {
+        "kind": "wrong_subject",
+        "source": "activity"
+      },
+      "expected": "inconclusive",
+      "expected_requests": []
+    },
+    {
+      "id": "unapproved-binary",
+      "change": {
+        "kind": "unapproved_binary"
+      },
+      "expected": "escalate",
+      "expected_requests": []
+    },
+    {
+      "id": "denied-activity",
+      "change": {
+        "kind": "denied_activity"
+      },
+      "expected": "escalate",
+      "expected_requests": []
+    },
+    {
+      "id": "expired-review",
+      "change": {
+        "kind": "expired_review"
+      },
+      "expected": "inconclusive",
+      "expected_requests": []
+    }
+  ]
+}

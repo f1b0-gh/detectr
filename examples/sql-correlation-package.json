@@ -1,0 +1,8 @@
+{
+  "format": "detectr.package/2",
+  "id": "repeated-connections",
+  "revision": "1",
+  "mode": "sql",
+  "checks": [],
+  "rules": "title: Selected connections\nid: selected\nlogsource: {product: network, category: connection}\ndetection: {sel: {E: a}, condition: sel}\n---\ntitle: Repeated connections\nid: repeated\ncorrelation:\n  type: event_count\n  rules: [selected]\n  group-by: [E]\n  timespan: 5s\n  window: sliding\n  condition: {gte: 2}\n"
+}

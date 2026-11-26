@@ -1,0 +1,62 @@
+{
+  "format": "detectr.ioc-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "58ee67d85684685aae14bc2120e5c1b1f69380e889b8cda4d1a3159dffaf5b86",
+  "steps": [
+    {
+      "accepted_snapshot_sha256": "e4be0df806a627d4145e88defbf42744c1a1b3a2e3a7a423263be75f42dbe4e3",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "0ebc8cdbfeff65f51c1a7be9f900cc3fea85ff8db97a31b614d18858110600a8",
+        "batch_sha256": "6fe59c5799b9707d86ea5f9ea3564e34669c907416bc668ade216d509846f879",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "fresh",
+        "coverage": "partial",
+        "coverage_complete": false,
+        "processed": 1,
+        "missing_field_values": 0,
+        "expired_indicators": [],
+        "revoked_indicators": [],
+        "alerts": [
+          {
+            "id": "d2ba0a62edd85f6cd02520ec30912eebc34327019b1fcf29bd09d2a422b6a983",
+            "event_id": "log-1",
+            "event_sha256": "e830530a1d2dc82b71478bb6c3a447a2678179258e505335226f750a89747bdc",
+            "matches": [
+              {
+                "indicator_id": "bad-ip",
+                "kind": "ip",
+                "value": "192.0.2.5",
+                "field": "destination.ip",
+                "observed_value": "192.0.2.5",
+                "observed_at": 90,
+                "valid_until": 110
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "accepted_snapshot_sha256": "e4be0df806a627d4145e88defbf42744c1a1b3a2e3a7a423263be75f42dbe4e3",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "0ebc8cdbfeff65f51c1a7be9f900cc3fea85ff8db97a31b614d18858110600a8",
+        "batch_sha256": "f4713cb4bc00f7f81421620e57f3c227659a9aad9f1edf37d857f53bf5902f11",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "fresh",
+        "coverage": "partial",
+        "coverage_complete": false,
+        "processed": 1,
+        "missing_field_values": 1,
+        "expired_indicators": [],
+        "revoked_indicators": [],
+        "alerts": []
+      }
+    }
+  ]
+}

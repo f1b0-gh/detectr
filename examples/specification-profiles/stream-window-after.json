@@ -1,0 +1,78 @@
+{
+  "format": "detectr.stream-spec-case/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "package": {
+    "format": "detectr.package/2",
+    "id": "counts",
+    "revision": "1",
+    "mode": "streaming",
+    "checks": [],
+    "stream": {
+      "max_groups": 4,
+      "max_entries": 32,
+      "suppress_seconds": 0,
+      "reset_on_match": false
+    },
+    "rules": "title: Base\nid: base\nlogsource: {product: network, category: connection}\ndetection: {sel: {E: a}, condition: sel}\n---\ntitle: Count\nid: count\ncorrelation:\n  type: event_count\n  rules: [base]\n  group-by: [host]\n  timespan: 10s\n  condition: {gte: 2}\n"
+  },
+  "steps": [
+    {
+      "checkpoint_from": null,
+      "task": {
+        "format": "detectr.stream-task/1",
+        "stream_id": "logs",
+        "from_offset": 0,
+        "predecessor_sha256": null,
+        "watermark": 10,
+        "batch": {
+          "format": "detectr.batch/1",
+          "tenant": "acme",
+          "evaluated_at": 100,
+          "events": [
+            {
+              "id": "e0",
+              "at": 10,
+              "logsource": {
+                "product": "network",
+                "category": "connection"
+              },
+              "fields": {
+                "E": "a",
+                "host": "asset"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "checkpoint_from": 0,
+      "task": {
+        "format": "detectr.stream-task/1",
+        "stream_id": "logs",
+        "from_offset": 1,
+        "predecessor_sha256": "00aec3c9e07e233b5b736a22fc40344f2e395af16b4e9fe9665fb1f4feaf3d80",
+        "watermark": 21,
+        "batch": {
+          "format": "detectr.batch/1",
+          "tenant": "acme",
+          "evaluated_at": 100,
+          "events": [
+            {
+              "id": "e1",
+              "at": 21,
+              "logsource": {
+                "product": "network",
+                "category": "connection"
+              },
+              "fields": {
+                "E": "a",
+                "host": "asset"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
