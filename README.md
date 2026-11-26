@@ -1,81 +1,68 @@
 # Detectr
 
-Detectr adds **evidence-backed assessment** to Sigma detection: what matched,
-which facts are needed to interpret it, whether they are applicable, and what a
-reviewed policy permits concluding. It reuses RSigma and RSigma-Antalya as a
-finite Rust worker; Pipelinr orchestrates tasks, retries, refresh and delivery.
+Detectr is a finite Rust worker for **detection and evidence-backed assessment**.
+It matches and correlates events, identifies the facts needed to interpret a
+finding, and checks what a reviewed policy permits concluding.
 
-| Need | Use |
+[RSigma](https://github.com/timescale/rsigma) supplies the detection engine;
+[pySigma](https://github.com/SigmaHQ/pySigma) converts Sigma rules into backend
+queries. Detectr adds detection-specific evidence requirements, reviewed decisions,
+analyst guidance and replayable results with explicit uncertainty.
+
+For example, an LSASS-access match may need process provenance, asset criticality
+and authorization for that activity. Detectr requests that evidence and checks
+its applicability. Missing evidence stays unknown; a familiar executable name or
+low model score cannot dismiss the finding.
+
+| Capability | Guide |
 | --- | --- |
-| Convert Sigma rules into backend queries | [pySigma](https://github.com/SigmaHQ/pySigma). |
-| Match and correlate events, or run a standalone Sigma toolkit | [RSigma](https://github.com/timescale/rsigma). |
-| Add detection-specific evidence, reviewed decisions and replayable task results within Pipelinr | Detectr, built on RSigma. |
-
-For example, an LSASS-access match may need process provenance, asset criticality,
-binary approval and authorization for that specific activity. Detectr declares
-those requirements alongside the rule. Missing evidence stays unknown; a familiar
-executable name or low model score cannot dismiss the finding.
+| Finite streaming and SQL detection over hot/Iceberg sources | [Execution choices](docs/execution-modes.md) |
+| Direct IOC alerts on incoming events | [CTI matching](docs/cti.md) |
+| Targeted evidence requests, freshness checks and investigation pivots | [Investigation](docs/investigation.md) |
+| Evidence-backed escalation and dismissal policies | [Guarded decisions](docs/decisions.md) |
+| Sigma packages, analyst expertise and executable examples | [Authoring](docs/authoring.md), [guides](docs/guidance.md), [lo-spec](docs/specifications.md) |
+| Normalized/raw data contracts and source coverage checks | [Projection](docs/projection.md), [storage](docs/storage.md), [coverage](docs/coverage.md) |
 
 **Enrichment follows the detection.** Packages declare the facts, subjects,
-sources and maximum ages they need:
+sources and maximum ages they need. Detectr requests missing evidence, validates
+returned facts against subject, provenance, event time and freshness, then
+reassesses. Stale or conflicting evidence remains explicit. A process-to-binary
+pivot can establish a hash before requesting its reputation. This avoids enriching
+every field of every log.
 
-1. Detectr returns precise requests for missing evidence.
-2. Pipelinr supplies versioned snapshots; Enrichr resolves the requested facts.
-3. Detectr checks subject, provenance, event-time applicability, freshness and
-   conflicts, then requests more evidence, escalates or reports uncertainty.
-   Dismissal requires an explicit [reviewed policy](docs/decisions.md).
+**Optional Kumo advice.** Kumo Tabular, from NVIDIA's
+[Structured Data Models](https://github.com/NVIDIA/structured-data-models), predicts
+labels for table rows using labelled examples. Detectr prepares numerical process
+features and validates returned scores. Predictions remain advisory; cyber
+detection accuracy is not yet qualified.
 
-A [process-to-binary pivot](docs/investigation.md) can establish the binary hash
-before requesting its reputation. This avoids enriching every field of every log.
-IP context and hash reputation can have different validity periods; cached reads
-do not renew them. Pipelinr owns refresh scheduling.
-
-Today, Enrichr resolves **bounded local snapshots**. CMDB/CTI provider clients,
-persistent provider caches and automatic refresh are not implemented. Large sources
-such as VirusTotal must supply selected data upstream.
-
-**Kumo provides optional predictions.** Detectr uses **Kumo Tabular** from NVIDIA's
-[Structured Data Models](https://github.com/NVIDIA/structured-data-models): a
-pretrained model that predicts labels for table rows using labelled examples.
-Detectr prepares numerical process features and validates class scores; an
-external Python/PyTorch service performs CPU/GPU inference. Enrichment supplies
-source assertions; Kumo supplies advisory predictions. Integration has been tested;
-cyber detection accuracy remains unqualified.
-
-**Pipelinr controls whether Kumo is enabled**, using a per-task Detectr config:
+Enable or disable preparation per task:
 
 ```json
 {"format":"detectr.advice-config/1","enabled":false}
 ```
 
-Pass it to `advice-prepare --config CONFIG CONFIG_SHA ...`. Disabled preparation
-returns `disabled` without loading model inputs; enabled preparation uses the
-accepted profile and context. The profile selects CPU/GPU and model revision.
-Pipelinr's production dispatch wiring remains to be implemented; Detectr never
-calls inference itself. See [advice configuration and commands](docs/advice.md).
+Pass this to `advice-prepare --config CONFIG CONFIG_SHA ...`. Disabled preparation
+loads no model inputs; enabled preparation requires an accepted profile and
+context. The profile selects CPU/GPU and model revision. See [advice](docs/advice.md).
 
-**WASI 0.3 is the selected sandbox target.** Sandboxing is good practice for
-triage preparation and response validation: grant only required file access,
-withhold network access and credentials, and enforce memory and execution budgets.
-This limits the impact of faulty logic or hostile inputs on the host.
-[Wasmtime's security model](https://docs.wasmtime.dev/security.html) explains
-these boundaries. CPU/GPU inference stays outside this sandbox and needs its own
-isolation; native Rust execution remains available.
+**WASI 0.3 is the selected sandbox target.** Sandboxing preparation and validation
+is good practice: restrict file access, withhold network access and credentials,
+and bound memory and execution. Native execution remains available. WASI 0.3 was
+tested with an isolated dependency fix; production integration remains pending.
 
-Actual WASI 0.3 execution has been tested with an isolated dependency fix;
-production integration remains pending. The current preparation command also
-evaluates Sigma. Consuming existing findings without rerunning it remains planned.
+## Integrations
 
-| Other capabilities | Guide |
-| --- | --- |
-| Finite streaming and SQL over hot/Iceberg sources | [Execution choices](docs/execution-modes.md), [streaming](docs/streaming.md), [SQL](docs/sql.md) |
-| Direct IOC alerts, independent of enrichment | [CTI matching](docs/cti.md) |
-| Normalized/raw data handoff and coverage checks | [Projection](docs/projection.md), [publication](docs/storage.md), [coverage](docs/coverage.md) |
-| Sigma packages, analyst expertise and executable examples | [Authoring](docs/authoring.md), [guides](docs/guidance.md), [lo-spec](docs/specifications.md) |
+Pipelinr orchestrates tasks and delivery; Enrichr resolves requested facts from
+bounded snapshots. External CPU/GPU services perform inference. Detectr owns no
+scheduler, provider clients or inference transport; production model dispatch
+wiring remains pending.
 
-To try Detectr, provision the pinned Rust toolchain and sibling dependencies in
-[Cargo.toml](Cargo.toml). Use an owned build directory under `/tmp/detectr/`
-via `CARGO_TARGET_DIR`; see [maintenance](docs/maintenance.md).
+## Try it
+
+Provision the pinned Rust toolchain and sibling dependencies in
+[Cargo.toml](Cargo.toml). Set `CARGO_TARGET_DIR` to an owned build directory under
+`/tmp/detectr/`; see [maintenance](docs/maintenance.md).
 
 ```sh
 cargo run --locked --no-default-features -- capabilities
@@ -84,6 +71,5 @@ cargo run --locked --no-default-features -- match examples/sigma-package.json ex
 
 The default build also enables `authoring` and `sql`. Results are bounded JSON;
 errors return a nonzero exit code. Successful zero-match results remain distinct
-from failures, source completeness and delivery acceptance. Detectr owns no
-resident daemon or incident store. Designs and execution evidence stay in ignored
-`local/`; `docs/` describes implemented behavior.
+from failures and source completeness. Designs and execution evidence stay in
+ignored `local/`; `docs/` describes implemented behavior.
