@@ -1,12 +1,13 @@
 use crate::limits::ARTIFACT_BYTES as MAX_BYTES;
 mod policy;
+#[cfg(feature = "sql")]
+use crate::SqlAssessmentInput;
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{
-    Batch, Error, Observation, Package, StreamAssessmentInput, Violation, assess,
+    Batch, Error, MatchAssessmentInput, Observation, Package, StreamAssessmentInput, Violation,
     assessment::{AssessmentScope, requests_for_checks, validate_evidence},
 };
-#[cfg(feature = "sql")]
-use crate::{SqlAssessmentInput, assess_sql};
-use enrichr::{Fact, Request, Resolution, Role, Subject, decode, digest, encode, resolve};
+use enrichr::{Fact, Request, Resolution, Role, Subject, resolve};
 use policy::Profile;
 pub use policy::{DecisionPolicy, RetainedDecisionEvidence};
 use serde::{Deserialize, Serialize};
@@ -122,29 +123,27 @@ pub fn decide(
     policy: &DecisionPolicy,
     sources: &[RetainedDecisionEvidence],
 ) -> Result<GuardedDecision, Error> {
-    assess(package, batch, observation, &[])?;
-    let event = batch
-        .events
-        .iter()
-        .find(|e| e.id == observation.event_id)
-        .ok_or(Error::Contract(Violation::Event))?;
+    let input = MatchAssessmentInput::prepare(package, batch, observation)?;
+    decide_match(package, &input, policy, sources)
+}
+
+/// Reuse an admitted native occurrence without rerunning matching or assessment.
+pub fn decide_match(
+    package: &Package,
+    input: &MatchAssessmentInput,
+    policy: &DecisionPolicy,
+    sources: &[RetainedDecisionEvidence],
+) -> Result<GuardedDecision, Error> {
+    input.check_package(package)?;
     apply(
         package,
         policy,
-        digest(&encode(&(batch, observation))?),
-        DecisionScope {
-            rule_id: &observation.rule_id,
-            tenant: &batch.tenant,
-            evaluated_at: batch.evaluated_at,
-            events: vec![DecisionEvent {
-                id: &event.id,
-                at: event.at,
-                fields: &event.fields,
-            }],
-        },
+        input.input_pin().to_owned(),
+        input.scope(),
         sources,
     )
 }
+
 #[cfg(feature = "sql")]
 pub fn decide_sql(
     package: &Package,
@@ -152,7 +151,7 @@ pub fn decide_sql(
     policy: &DecisionPolicy,
     sources: &[RetainedDecisionEvidence],
 ) -> Result<GuardedDecision, Error> {
-    assess_sql(package, input, &[])?;
+    input.check_package(package)?;
     apply(
         package,
         policy,
@@ -220,7 +219,7 @@ pub(crate) fn apply_guard(
     sources: &[RetainedDecisionEvidence],
 ) -> Result<GuardedDecision, Error> {
     policy.bind_pin(package_pin, scope.rule_id)?;
-    if sources.len() > 8 {
+    if sources.len() > crate::limits::EVIDENCE_SOURCES {
         return Err(Error::Contract(Violation::Limit));
     }
     let checks: Vec<_> = package_checks
@@ -413,7 +412,7 @@ fn extend_required(required: &mut Vec<Request>, requests: Vec<Request>) -> Resul
         if !required.contains(&request) {
             required.push(request);
         }
-        if required.len() > 256 {
+        if required.len() > crate::limits::MULTI_EVIDENCE {
             return Err(Error::Contract(Violation::Limit));
         }
     }

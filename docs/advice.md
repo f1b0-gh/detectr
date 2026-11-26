@@ -253,16 +253,18 @@ Pipelinr still needs deployment/task wiring, authorized dispatch, custody and
 failure/replay integration. The worker and Detectr CLI do not implement these
 orchestration responsibilities.
 
-## Native detection and optional sandboxing
+## Native detection and mandatory agentic sandboxing
 
 RSigma-Antalya runs natively. Preparing advice from an existing receipt does not
 rerun Sigma and needs no RSigma WASI patch. Native preparation and validation are
 the maintained execution path here.
 
-WASI 0.3 is the selected target for an optional separate triage sandbox.
-Sandboxing is good practice: grant only required file access, withhold network
-access and credentials, and bound memory and execution. A triage-only WASI
-component is not implemented by this change. Historical full-CLI portability
+Agentic triage, when enabled, requires a separate WASI 0.3 sandbox. Grant only
+required file/tool access, mediate network access and credentials, and bound
+memory and execution. Missing sandbox support must report agentic triage as
+unavailable, with no unsandboxed fallback. This agentic component is not yet
+implemented; the finite native model adapter does not execute agent tools.
+Historical full-CLI portability
 experiments do not qualify the current worker for WASI. Python/PyTorch inference
 remains external and needs its own isolation; see
 [Wasmtime security](https://docs.wasmtime.dev/security.html).

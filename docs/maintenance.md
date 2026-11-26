@@ -16,7 +16,7 @@ package editing, publication or a detection backend can be reviewed in its own m
 | `tooling` | Optional package authoring and qualification report association; manifest, source loader and assembly have separate modules |
 | `specification` | Bounded observation functions also used by the specification guest |
 
-The existing root exports remain available. `detectr::storage` is an alias of
+With `publication` enabled, `detectr::storage` remains an alias of
 `detectr::publication`, so consumers can adopt the new name independently.
 There is no new orchestration layer, table catalog client or enrichment provider.
 
@@ -31,6 +31,11 @@ floor towards negative infinity when converted to storage microseconds. The exac
 event instant is checked against the evaluation instant before rounding to seconds.
 Existing public request fields and wire formats remain unchanged.
 
+Generic artifact helpers are accessed through `contracts::codec`, which reuses
+the maintained bounded codec. Evidence types remain owned by Enrichr. Rust-owned
+event values undergo iterative preflight before recursive serialization; complete
+wire bytes and envelope structure remain subject to codec limits.
+
 SQL corpus selectors are assembled as typed documents, then admitted by the
 maintained runner after Detectr's existing refusal checks.
 Detectr still validates semantic roles and occurrence columns. Selection happens
@@ -41,10 +46,11 @@ the prepared query. Publication never chooses the detection corpus.
 
 | Cargo features | Available worker and CLI |
 | --- | --- |
-| `--no-default-features` | Matching, IOC, finite streaming, projection, decisions, publication and specification observations |
+| `--no-default-features` | Matching, IOC, finite streaming, projection, decisions and specification observations |
 | `--no-default-features --features authoring` | Core plus package building and qualification |
 | `--no-default-features --features sql` | Core plus SQL preparation and result handling |
-| Default | Both optional features |
+| `--no-default-features --features publication` | Core plus table/partition contracts and the `publication-plan` binary |
+| Default | Authoring, SQL and publication |
 
 `detectr --help` lists the compiled commands. A disabled optional command fails
 with an explicit feature diagnostic before opening its inputs. The CLI is a thin
@@ -74,7 +80,7 @@ a parent under `/tmp/detectr` for direct Cargo invocations.
 | Profile | Checks |
 | --- | --- |
 | `quick` | Package formatting, default Rust tests, Python tooling tests without services, strict Clippy |
-| `features` | Tests and strict Clippy for core, authoring, SQL and default builds; native compilation of the specification guest |
+| `features` | Tests and strict Clippy for core, authoring, SQL, publication and default builds; native compilation of the specification guest |
 | `lo-spec` | Real verifier execution, native parity and negative qualification controls |
 | `integration` | A selected owned Iceberg campaign: `storage`, `corpus`, `roles` or `conformance`, plus Python table-contract tests |
 
@@ -148,7 +154,8 @@ are deliberately less detailed than typed errors.
 ## Shared semantic qualification
 
 `tests/fixtures/conformance` declares expected results independently of the engines.
-`cargo test --test conformance` exercises finite streaming and coverage. The external
+`cargo test --test conformance` exercises finite streaming, coverage and retained
+stateless evidence continuations. The external
 `conformance` campaign executes the same corpus on sealed-hot and pinned Iceberg
 sources through the maintained Runner and requires verified completion receipts.
 It compares event IDs and correlation counts, never cross-engine receipt identities.
@@ -159,12 +166,21 @@ restore pinned checkpoint bytes and re-admit packages to test restart behavior.
 | Case | Expected distinction |
 | --- | --- |
 | Ordered matches, equal timestamps, no match | Matching IDs and simple event-count correlations agree; zero matches still return a receipt |
+| Distinct executable values | Both backends qualify two different executable values and return zero matches for duplicates of one value. Native emits on the trigger event. SQL anchors its result at the evaluation cutoff. |
 | Window edges | SQL uses a half-open microsecond window; streaming consumes all supplied events through its watermark |
-| Subsecond order | Flooring can create a seconds tie with descending IDs, which streaming refuses |
+| Subsecond order | Legacy flooring can create a seconds tie with descending IDs. Strict native streaming refuses the fractional inputs before ordering. SQL retains the microsecond instants. |
 | Late arrival and replay | Streaming refuses events behind the accepted checkpoint; a new Iceberg snapshot and separately sealed hot table include the append, while the original versions replay unchanged |
 | Identical occurrence duplicate | Streaming refuses duplicate batch IDs; SQL deduplicates identical representations |
 | Conflicting representation | Both SQL sources must produce the exact identity refusal, rather than an unrelated query failure |
 | Unknown clock, known gap, progress without attestation | Coverage remains insufficient independently of successful detection or a snapshot pin |
+
+`cargo test --test correlation_conformance` qualifies the eight native sliding
+operators with independent trigger IDs, aggregates and contributor lists. It
+exercises missing group and aggregate values, duplicate distinct-count values,
+percentile interpolation, lower-bound inclusion and expiry, reversed temporal
+sequences, suppression at its deadline and reset with late refusal. Each case
+compares complete emissions and final checkpoint bytes after single-event
+restarts with a combined step. This operator suite covers native execution.
 
 The live campaign uses hourly event-time partitions and four tenant buckets on a
 tiny corpus. It checks semantics and retained versions; it establishes neither

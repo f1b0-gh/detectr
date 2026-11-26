@@ -39,7 +39,8 @@
         "b"
       ],
       "note": "",
-      "correlations": 1
+      "correlations": 1,
+      "distinct_executables": {"count": 1, "native_triggers": ["c"]}
     },
     {
       "id": "zero",
@@ -81,7 +82,8 @@
         "b"
       ],
       "note": "",
-      "correlations": 1
+      "correlations": 1,
+      "distinct_executables": {"count": 0, "native_triggers": []}
     },
     {
       "id": "boundaries",
@@ -125,6 +127,7 @@
         }
       ],
       "stream": "event",
+      "strict_stream_refusal": "time.precision_loss",
       "sql_ids": [
         "a",
         "z"

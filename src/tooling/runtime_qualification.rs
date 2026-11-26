@@ -2,8 +2,8 @@
 //! lo-spec owns Markdown interpretation and execution; this module checks custody.
 use super::artifacts::{Files, file, text};
 use crate::BuildError;
+use crate::contracts::codec::{decode, digest, encode};
 use crate::tooling::authoring::{invalid, io, read_source, relative};
-use enrichr::{decode, digest, encode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{

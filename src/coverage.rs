@@ -1,7 +1,8 @@
 //! Coverage is a host-attested property of sources, not a consequence of SQL success.
 use crate::contracts::UnixMicros;
+use crate::contracts::codec::{digest, encode};
 use crate::{Error, Violation};
-use enrichr::{digest, encode, valid_text};
+use enrichr::valid_text;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 

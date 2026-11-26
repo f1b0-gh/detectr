@@ -1,9 +1,9 @@
 //! Deployment-bound RSigma output; custody and scheduling stay with the host.
 use super::{SqlCorrelationReceipt, SqlResultBinding, SqlTask, source_context};
+use crate::contracts::codec::{decode, digest, encode};
 use crate::limits::ARTIFACT_BYTES as MAX_BYTES;
 use crate::{Error, Package, Violation};
 use antalya_rs::{AuthorizationContext, Endpoint, RecoveryReceipt};
-use enrichr::{decode, digest, encode};
 use rsigma_antalya_runner::{
     ApprovedSelect, PreparedSelect,
     deployment::{Deployment, DeploymentConfig},

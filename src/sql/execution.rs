@@ -1,6 +1,7 @@
+use crate::contracts::codec::{digest, encode};
 use crate::{Error, Mode, Violation};
 use antalya_rs::{AuthorizationContext, Endpoint, RecoveryReceipt};
-use enrichr::{digest, encode, valid_text};
+use enrichr::valid_text;
 use rsigma_antalya_runner::{
     ApprovedSelect, PreparedSelect,
     alerts::{HitEnvelope, HitIdentity, HitProfile, HitScope, decode_verified},

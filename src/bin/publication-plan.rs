@@ -1,6 +1,6 @@
 //! Finite publication preparation. Pipelinr owns remote writes and recovery.
+use detectr::contracts::codec::{encode, read};
 use detectr::publication::{StorageError, TableContract, read_batch};
-use enrichr::{encode, read};
 use std::io::Write;
 use std::{path::Path, process::ExitCode};
 fn output(value: &impl serde::Serialize) -> Result<(), StorageError> {

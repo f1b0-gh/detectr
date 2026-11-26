@@ -20,7 +20,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             if json_errors {
-                if let Ok(bytes) = enrichr::encode(&error.diagnostic()) {
+                if let Ok(bytes) = detectr::contracts::codec::encode(&error.diagnostic()) {
                     use std::io::Write;
                     let mut stderr = std::io::stderr().lock();
                     let _ = stderr.write_all(&bytes);

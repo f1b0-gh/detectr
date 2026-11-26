@@ -1,6 +1,7 @@
 //! Pinned analyst guidance is data. Reading it grants no execution or decision authority.
+use crate::contracts::codec::{decode, digest};
 use crate::{Error, Package, Violation};
-use enrichr::{Role, decode, digest};
+use enrichr::Role;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 

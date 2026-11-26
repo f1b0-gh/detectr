@@ -1,19 +1,24 @@
 //! Explicit, bounded projection of host-verified Normalizr slices into detection events.
+use crate::contracts::codec::{decode, digest, encode, verify};
+use crate::contracts::{TimeError, UnixNanos, UnixSeconds};
 use crate::limits::ARTIFACT_BYTES as MAX_BYTES;
+use crate::matching::{BATCH_NANOS, BATCH_SECONDS, SOURCE_TIMESTAMP_NS};
 use crate::{Batch, Error, Event, LogSource, Violation};
-use enrichr::{decode, digest, encode, valid_text, verify};
+use enrichr::valid_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339, macros::format_description};
 
-const SCHEMA: &str = "normalizr.windows-zeek/3";
+mod schema;
+pub use schema::NormalizedSchema;
+use schema::valid_key;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TimestampPolicy {
     ExactSeconds,
     FloorSeconds,
+    PreserveNanos,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -52,14 +57,22 @@ struct PlanDocument {
 pub struct ProjectionPlan {
     document: PlanDocument,
     pin: String,
+    schema: NormalizedSchema,
 }
 impl ProjectionPlan {
     /// Refuses malformed, ambiguous, reserved or oversized mappings.
     pub fn admit(bytes: &[u8]) -> Result<Self, Error> {
         let document: PlanDocument = decode(bytes)?;
-        if document.format != "detectr.projection-plan/1" || document.schema_id != SCHEMA {
+        if !matches!(
+            (document.format.as_str(), document.timestamp_policy),
+            (
+                "detectr.projection-plan/1",
+                TimestampPolicy::ExactSeconds | TimestampPolicy::FloorSeconds
+            ) | ("detectr.projection-plan/2", TimestampPolicy::PreserveNanos)
+        ) {
             return Err(Error::Contract(Violation::Version));
         }
+        let schema = NormalizedSchema::admit(&document.schema_id)?;
         if !valid_text(&document.id)
             || !valid_text(&document.revision)
             || !valid_pin(&document.schema_sha256)
@@ -104,8 +117,13 @@ impl ProjectionPlan {
         Ok(Self {
             document,
             pin: digest(bytes),
+            schema,
         })
     }
+    pub fn schema(&self) -> NormalizedSchema {
+        self.schema
+    }
+
     pub fn pin(&self) -> &str {
         &self.pin
     }
@@ -158,15 +176,17 @@ struct InputDocument {
 pub struct RetainedNormalizedInput {
     document: InputDocument,
     pin: String,
+    schema: NormalizedSchema,
 }
 impl RetainedNormalizedInput {
     /// Checks the accepted byte pin, bounded structure and ordered slice identity.
     pub fn admit(bytes: &[u8], accepted_sha256: &str) -> Result<Self, Error> {
         let document: InputDocument = decode(bytes)?;
         verify(bytes, accepted_sha256)?;
-        if document.format != "detectr.normalized-input/1" || document.source.schema_id != SCHEMA {
+        if document.format != "detectr.normalized-input/1" {
             return Err(Error::Contract(Violation::Version));
         }
+        let schema = NormalizedSchema::admit(&document.source.schema_id)?;
         let source = &document.source;
         if !valid_text(&document.tenant)
             || [
@@ -202,7 +222,7 @@ impl RetainedNormalizedInput {
                 || row.ordinal.saturating_sub(accepted_position) > source.records - source.accepted
                 || previous.is_some_and(|ordinal| ordinal >= row.ordinal)
                 || !valid_text(&row.profile)
-                || !valid_object(&row.payload)
+                || !schema.valid_payload(&row.payload)
             {
                 return Err(Error::Contract(Violation::Event));
             }
@@ -211,6 +231,7 @@ impl RetainedNormalizedInput {
         Ok(Self {
             document,
             pin: accepted_sha256.to_owned(),
+            schema,
         })
     }
     pub fn pin(&self) -> &str {
@@ -239,6 +260,7 @@ pub struct ProjectedBatch {
 }
 
 /// Copy explicitly selected scalars without coercion, reordering or path rewriting.
+/// The cutoff uses Unix seconds for plan/1 and Unix nanoseconds for plan/2.
 /// Refuses the entire step on a missing required field, wrong type, unknown profile,
 /// schema mismatch, inadmissible timestamp or input/output limit violation.
 pub fn project_events(
@@ -247,9 +269,14 @@ pub fn project_events(
     evaluated_at: u64,
 ) -> Result<ProjectedBatch, Error> {
     let source = &input.document.source;
-    if source.schema_sha256 != plan.document.schema_sha256 {
+    if input.schema != plan.schema || source.schema_sha256 != plan.document.schema_sha256 {
         return Err(Error::Contract(Violation::Source));
     }
+    let policy = plan.document.timestamp_policy;
+    let exact_cutoff = match policy {
+        TimestampPolicy::PreserveNanos => Some(UnixNanos::try_from(evaluated_at)?),
+        TimestampPolicy::ExactSeconds | TimestampPolicy::FloorSeconds => None,
+    };
     let mut events = Vec::with_capacity(input.document.rows.len());
     let mut rounded_events = 0;
     // Bound alias expansion before cloning values; final encoding also accounts for envelopes.
@@ -261,15 +288,27 @@ pub fn project_events(
             .iter()
             .find(|p| p.profile == row.profile)
             .ok_or(Error::Contract(Violation::Source))?;
-        let (at, nanos, rounded) = timestamp(&row.payload, plan.document.timestamp_policy)?;
-        if at > evaluated_at || (at == evaluated_at && rounded) {
-            return Err(Error::Contract(Violation::Event));
-        }
-        rounded_events += usize::from(rounded);
+        let nanos = plan.schema.timestamp(&row.payload)?;
+        let at = if let Some(cutoff) = exact_cutoff {
+            if nanos > cutoff {
+                return Err(TimeError::Future.into());
+            }
+            u64::try_from(nanos.get()).map_err(|_| TimeError::Negative)?
+        } else {
+            let rounded = !nanos.is_whole_second();
+            if rounded && matches!(policy, TimestampPolicy::ExactSeconds) {
+                return Err(Error::Contract(Violation::Event));
+            }
+            rounded_events += usize::from(rounded);
+            nanos
+                .floor_seconds_at(UnixSeconds::new(evaluated_at))
+                .map_err(|_| Error::Contract(Violation::Event))?
+                .get()
+        };
         let id = format!("{}:{}", source.object_id, row.ordinal);
         let mut fields = Map::new();
         fields.insert("detectr.occurrence_id".into(), Value::String(id.clone()));
-        fields.insert("detectr.timestamp_ns".into(), Value::from(nanos));
+        fields.insert(SOURCE_TIMESTAMP_NS.into(), Value::from(nanos.get()));
         for binding in &profile.fields {
             match select(&row.payload, &binding.path)? {
                 None if binding.required => return Err(Error::Contract(Violation::Event)),
@@ -296,22 +335,27 @@ pub fn project_events(
             fields,
         });
     }
+    let (batch_format, receipt_format) = if exact_cutoff.is_some() {
+        (BATCH_NANOS, "detectr.projection-receipt/2")
+    } else {
+        (BATCH_SECONDS, "detectr.projection-receipt/1")
+    };
     let batch = Batch {
-        format: "detectr.batch/1".into(),
+        format: batch_format.into(),
         tenant: input.document.tenant.clone(),
         evaluated_at,
         events,
     };
-    batch.validate()?;
+    batch.validate_native_input()?;
     let receipt = ProjectionReceipt {
-        format: "detectr.projection-receipt/1",
+        format: receipt_format,
         plan_sha256: plan.pin.clone(),
         input_sha256: input.pin.clone(),
         batch_sha256: digest(&encode(&batch)?),
         source: source.clone(),
         accepted_from: input.document.accepted_offset,
         accepted_to: input.document.accepted_offset + batch.events.len() as u64,
-        timestamp_policy: plan.document.timestamp_policy,
+        timestamp_policy: policy,
         evaluated_at,
         emitted: batch.events.len(),
         rounded_events,
@@ -327,21 +371,6 @@ pub fn project_events(
 }
 
 use crate::contracts::is_sha256 as valid_pin;
-fn valid_key(key: &str) -> bool {
-    valid_text(key) && !key.contains('.')
-}
-fn valid_object(object: &Map<String, Value>) -> bool {
-    !object.is_empty()
-        && object.iter().all(|(key, value)| {
-            valid_key(key)
-                && match value {
-                    Value::Object(nested) => valid_object(nested),
-                    Value::String(_) => true,
-                    Value::Number(number) => number.as_i64().is_some(),
-                    _ => false,
-                }
-        })
-}
 fn select<'a>(object: &'a Map<String, Value>, path: &[String]) -> Result<Option<&'a Value>, Error> {
     let Some((first, rest)) = path.split_first() else {
         return Err(Error::Contract(Violation::Checks));
@@ -354,36 +383,4 @@ fn select<'a>(object: &'a Map<String, Value>, path: &[String]) -> Result<Option<
     }
     let nested = value.as_object().ok_or(Error::Contract(Violation::Event))?;
     select(nested, rest)
-}
-fn timestamp(
-    payload: &Map<String, Value>,
-    policy: TimestampPolicy,
-) -> Result<(u64, i64, bool), Error> {
-    let text = payload
-        .get("@timestamp")
-        .and_then(Value::as_str)
-        .ok_or(Error::Contract(Violation::Event))?;
-    let time = OffsetDateTime::parse(text, &Rfc3339)?;
-    let nanos = i64::try_from(time.unix_timestamp_nanos())
-        .ok()
-        .filter(|n| *n >= 0)
-        .ok_or(Error::Contract(Violation::Event))?;
-    // Preserve the source contract: exactly nine fractional digits, Z at UTC,
-    // otherwise the explicit original offset. Canonical comparison also rejects
-    // leap-second normalization, overprecision and noncanonical RFC3339 aliases.
-    let canonical = if time.offset().is_utc() {
-        time.format(format_description!(
-            "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:9]Z"
-        ))?
-    } else {
-        time.format(format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:9][offset_hour sign:mandatory]:[offset_minute]"))?
-    };
-    if canonical != text {
-        return Err(Error::Contract(Violation::Event));
-    }
-    let rounded = nanos % 1_000_000_000 != 0;
-    if rounded && matches!(policy, TimestampPolicy::ExactSeconds) {
-        return Err(Error::Contract(Violation::Event));
-    }
-    Ok(((nanos / 1_000_000_000) as u64, nanos, rounded))
 }

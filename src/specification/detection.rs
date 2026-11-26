@@ -1,9 +1,9 @@
 //! Complete native detection observations, separate from the retained guard ABI.
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{
     Batch, DecisionPolicy, Error, GuardedDecision, Package, Receipt, RetainedDecisionEvidence,
     Violation, decide, evaluate,
 };
-use enrichr::{decode, digest, encode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;

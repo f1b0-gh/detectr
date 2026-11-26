@@ -1,4 +1,5 @@
-use crate::contracts::UnixSeconds;
+use crate::contracts::{UnixNanos, UnixSeconds};
+use crate::matching::{BATCH_NANOS, BATCH_SECONDS};
 mod assessment;
 pub use assessment::{
     MissingStreamSubject, RetainedStreamEvents, RetainedStreamReceipt, StreamAssessment,
@@ -9,14 +10,16 @@ mod snapshot;
 pub use package::StreamConfig;
 pub(crate) use package::validate_profile;
 
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{Batch, Error, Package, Violation};
-use enrichr::{decode, digest, encode, valid_text};
+use enrichr::valid_text;
 use rsigma_eval::{JsonEvent, ResultBody};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
 const PROFILE: &str = "detectr.stream/1-rsigma-snapshot/3";
+const STRICT_PROFILE: &str = "detectr.stream/2-rsigma-snapshot/3";
 const MAX_TIME: u64 = (i64::MAX / 2) as u64;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,7 +29,7 @@ pub struct StreamTask {
     pub stream_id: String,
     pub from_offset: u64,
     pub predecessor_sha256: Option<String>,
-    /// Minimum event time admitted by a subsequent step; equality is allowed.
+    /// Minimum event time admitted by a subsequent step, in the batch time unit.
     pub watermark: u64,
     pub batch: Batch,
 }
@@ -61,11 +64,13 @@ impl StreamCheckpoint {
         let pin = digest(bytes);
         if pin != accepted_sha256
             || document.format != "detectr.stream-checkpoint/1"
-            || document.state_profile != PROFILE
+            || !matches!(document.state_profile.as_str(), PROFILE | STRICT_PROFILE)
             || !valid_pin(&document.package_sha256)
             || !valid_text(&document.tenant)
             || !valid_text(&document.stream_id)
             || document.watermark > MAX_TIME
+            || (document.state_profile == STRICT_PROFILE
+                && document.watermark > UnixNanos::MAX_WHOLE_SECOND.get())
             || document
                 .last_event
                 .as_ref()
@@ -143,21 +148,24 @@ pub fn run_stream(
         .stream
         .as_ref()
         .ok_or(Error::Contract(Violation::Mode))?;
-    task.batch.validate()?;
+    let batch = task.batch.native_seconds()?;
     let task_bytes = encode(task)?;
     decode::<serde::de::IgnoredAny>(&task_bytes)?;
-    if task.format != "detectr.stream-task/1"
-        || !valid_text(&task.stream_id)
-        || task.watermark > MAX_TIME
-        || task.watermark > task.batch.evaluated_at
-    {
+    let (profile, watermark) = match (task.format.as_str(), task.batch.format.as_str()) {
+        ("detectr.stream-task/1", BATCH_SECONDS) => (PROFILE, task.watermark),
+        ("detectr.stream-task/2", BATCH_NANOS) => (
+            STRICT_PROFILE,
+            UnixNanos::try_from(task.watermark)?.exact_seconds()?.get(),
+        ),
+        _ => return Err(Error::Contract(Violation::Batch)),
+    };
+    if !valid_text(&task.stream_id) || watermark > MAX_TIME || watermark > batch.evaluated_at {
         return Err(Error::Contract(Violation::Batch));
     }
     let to_offset = task
         .from_offset
         .checked_add(
-            u64::try_from(task.batch.events.len())
-                .map_err(|_| Error::Contract(Violation::Limit))?,
+            u64::try_from(batch.events.len()).map_err(|_| Error::Contract(Violation::Limit))?,
         )
         .ok_or(Error::Contract(Violation::Limit))?;
     let mut engine = package::engine(&package.collection, config)?;
@@ -165,11 +173,12 @@ pub fn run_stream(
         let doc = &previous.document;
         if task.predecessor_sha256.as_deref() != Some(previous.pin())
             || doc.package_sha256 != package.pin()
-            || doc.tenant != task.batch.tenant
+            || doc.state_profile != profile
+            || doc.tenant != batch.tenant
             || doc.stream_id != task.stream_id
             || doc.next_offset != task.from_offset
-            || task.watermark < doc.watermark
-            || (task.batch.events.is_empty() && task.watermark == doc.watermark)
+            || watermark < doc.watermark
+            || (batch.events.is_empty() && watermark == doc.watermark)
         {
             return Err(Error::Contract(Violation::Source));
         }
@@ -191,9 +200,9 @@ pub fn run_stream(
         (None, 0)
     };
     // Validate all ordering before running any detection, including late rows.
-    for event in &task.batch.events {
+    for event in &batch.events {
         if UnixSeconds::new(event.at) < UnixSeconds::new(lower_bound)
-            || UnixSeconds::new(event.at) > UnixSeconds::new(task.watermark)
+            || UnixSeconds::new(event.at) > UnixSeconds::new(watermark)
             || last_event.as_ref().is_some_and(|(at, id)| {
                 (UnixSeconds::new(event.at), event.id.as_str())
                     <= (UnixSeconds::new(*at), id.as_str())
@@ -204,7 +213,7 @@ pub fn run_stream(
         last_event = Some((event.at, event.id.clone()));
     }
     let mut matches = Vec::new();
-    for event in &task.batch.events {
+    for event in &batch.events {
         let at = i64::try_from(event.at).map_err(|_| Error::Contract(Violation::Event))?;
         engine.evict_expired(at);
         let payload = Value::Object(event.fields.clone());
@@ -221,7 +230,7 @@ pub fn run_stream(
         let emitted = engine.process_with_detections(&reference, detections, at);
         snapshot::validate(package, config, &engine.export_state(), event.at)?;
         for (emission, result) in emitted.into_iter().enumerate() {
-            if matches.len() >= 256 {
+            if matches.len() >= crate::limits::MATCHES {
                 return Err(Error::Contract(Violation::Limit));
             }
             let rule_id = result
@@ -258,7 +267,7 @@ pub fn run_stream(
             };
             let id = digest(&encode(&(
                 package.pin(),
-                &task.batch.tenant,
+                &batch.tenant,
                 &task.stream_id,
                 event,
                 emission,
@@ -275,18 +284,16 @@ pub fn run_stream(
             });
         }
     }
-    engine.evict_expired(
-        i64::try_from(task.watermark).map_err(|_| Error::Contract(Violation::Event))?,
-    );
-    let state = snapshot::freeze(package, config, engine.export_state(), task.watermark)?;
+    engine.evict_expired(i64::try_from(watermark).map_err(|_| Error::Contract(Violation::Event))?);
+    let state = snapshot::freeze(package, config, engine.export_state(), watermark)?;
     let document = CheckpointDocument {
         format: "detectr.stream-checkpoint/1".into(),
-        state_profile: PROFILE.into(),
+        state_profile: profile.into(),
         package_sha256: package.pin().into(),
-        tenant: task.batch.tenant.clone(),
+        tenant: batch.tenant.clone(),
         stream_id: task.stream_id.clone(),
         next_offset: to_offset,
-        watermark: task.watermark,
+        watermark,
         last_event,
         state,
     };
@@ -296,15 +303,15 @@ pub fn run_stream(
         format: "detectr.stream-receipt/1".into(),
         package_sha256: package.pin().into(),
         task_sha256: digest(&task_bytes),
-        evaluated_at: task.batch.evaluated_at,
-        tenant: task.batch.tenant.clone(),
+        evaluated_at: batch.evaluated_at,
+        tenant: batch.tenant.clone(),
         stream_id: task.stream_id.clone(),
         from_offset: task.from_offset,
         to_offset,
         predecessor_sha256: task.predecessor_sha256.clone(),
         checkpoint_sha256: checkpoint.pin().into(),
-        watermark: task.watermark,
-        processed: task.batch.events.len(),
+        watermark,
+        processed: batch.events.len(),
         matches,
     };
     let result = StreamResult {

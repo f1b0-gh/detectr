@@ -4,6 +4,7 @@ mod conformance;
 #[path = "support/sql_execution.rs"]
 mod sql_execution;
 use antalya_rs::{Config, Credentials, Endpoint};
+use conformance::RuleProfile;
 use detectr::{CorpusSelection, ProjectionPlan, prepare_sql_selected};
 use enrichr::{decode, encode};
 use rsigma_antalya_runner::{
@@ -125,12 +126,18 @@ async fn qualify() -> Result {
                     );
                 }
                 let source = json!({"version":1,"source":{"dataset":"conformance","tenant":"dmz","tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{"database":database,"table":table,"version":version,"columns":columns}]},"window":corpus["window"]});
-                for correlated in [false, true] {
-                    if correlated && !case["correlations"].is_u64() {
+                for profile in [
+                    RuleProfile::Detection,
+                    RuleProfile::EventCount,
+                    RuleProfile::DistinctExecutables,
+                ] {
+                    let correlated = profile != RuleProfile::Detection;
+                    let expected = profile.expected_count(case);
+                    if correlated && expected.is_none() {
                         continue;
                     }
-                    let package = conformance::package("sql", correlated)?;
-                    let rule = if correlated { "repeated" } else { "tool" };
+                    let package = conformance::package("sql", profile)?;
+                    let rule = profile.rule_id();
                     let task = prepare_sql_selected(&package, &source, &plan, &selection)?
                         .into_iter()
                         .find(|t| t.query().rule_id() == rule)
@@ -158,12 +165,17 @@ async fn qualify() -> Result {
                     }
                     let receipt = receipt?;
                     let matches = receipt["matches"].as_array().ok_or("matches")?;
-                    if correlated {
-                        assert_eq!(
-                            matches.len() as u64,
-                            case["correlations"].as_u64().ok_or("expected count")?,
-                            "{id} {backend}"
-                        );
+                    if let Some(expected) = expected {
+                        assert_eq!(matches.len() as u64, expected, "{id} {backend}");
+                        if profile == RuleProfile::DistinctExecutables {
+                            for hit in matches {
+                                assert_eq!(hit["anchor"]["kind"], "evaluation");
+                                assert_eq!(
+                                    hit["anchor"]["as_of_micros"],
+                                    corpus["window"]["as_of"]
+                                );
+                            }
+                        }
                     } else {
                         let mut ids = matches
                             .iter()
@@ -185,12 +197,13 @@ async fn qualify() -> Result {
             }
         }
     }
-    assert_eq!(reports.len(), 24);
+    assert_eq!(reports.len(), 28);
     assert_eq!(refusals.len(), 2);
+    let pins = conformance::fixture_pins();
     std::fs::write(
         std::env::var("DETECTR_CONFORMANCE_REPORT")?,
         encode(
-            &json!({"streaming":streaming,"corpus_sha256":conformance::fixture_pins()["corpus_sha256"],"rules_sha256":conformance::fixture_pins()["rules_sha256"],"coverage":coverage,"receipts":reports,"refusals":refusals}),
+            &json!({"streaming":streaming,"corpus_sha256":pins["corpus_sha256"],"rules_sha256":pins["rules_sha256"],"distinct_rules_sha256":pins["distinct_rules_sha256"],"coverage":coverage,"receipts":reports,"refusals":refusals}),
         )?,
     )?;
     Ok(())

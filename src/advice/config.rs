@@ -57,7 +57,7 @@ impl AdviceConfig {
             config_sha256: self.pin.clone(),
             outcome,
         };
-        enrichr::encode(&result)?;
+        crate::contracts::codec::encode(&result)?;
         Ok(result)
     }
 }

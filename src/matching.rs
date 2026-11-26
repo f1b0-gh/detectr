@@ -1,9 +1,16 @@
+use crate::contracts::codec::{decode, digest, encode};
+use crate::contracts::{TimeError, UnixNanos};
 use crate::{Error, Violation};
-use enrichr::{Role, decode, digest, encode, valid_text};
+use enrichr::{Role, valid_text};
 use rsigma_eval::{Engine, JsonEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
+
+pub(crate) const BATCH_SECONDS: &str = "detectr.batch/1";
+pub(crate) const BATCH_NANOS: &str = "detectr.batch/2";
+pub(crate) const SOURCE_TIMESTAMP_NS: &str = "detectr.timestamp_ns";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -239,6 +246,7 @@ impl LogSource {
 #[serde(deny_unknown_fields)]
 pub struct Event {
     pub id: String,
+    /// Unix seconds in batch/1 and Unix nanoseconds in batch/2.
     pub at: u64,
     pub logsource: LogSource,
     pub fields: Map<String, Value>,
@@ -249,21 +257,55 @@ pub struct Event {
 pub struct Batch {
     pub format: String,
     pub tenant: String,
+    /// Uses the same time unit as the event timestamps.
     pub evaluated_at: u64,
     pub events: Vec<Event>,
 }
 impl Batch {
+    /// Validate a legacy whole-second batch.
     pub fn validate(&self) -> Result<(), Error> {
-        if self.format != "detectr.batch/1" || !valid_text(&self.tenant) {
+        if self.format != BATCH_SECONDS {
+            return Err(Error::Contract(Violation::Batch));
+        }
+        self.validate_native_input()
+    }
+
+    /// Validate a native input in its declared unit, while retaining its time precision.
+    pub fn validate_native_input(&self) -> Result<(), Error> {
+        let precise = match self.format.as_str() {
+            BATCH_SECONDS => false,
+            BATCH_NANOS => true,
+            _ => return Err(Error::Contract(Violation::Batch)),
+        };
+        if !valid_text(&self.tenant) {
             return Err(Error::Contract(Violation::Batch));
         }
         if self.events.len() > crate::limits::BATCH_EVENTS {
             return Err(Error::Contract(Violation::Limit));
         }
         // Also constrain callers using the Rust API, not just the JSON boundary.
+        crate::contracts::validate_values(
+            self.events.iter().flat_map(|event| event.fields.values()),
+        )?;
         decode::<Value>(&encode(self)?)?;
+        if precise {
+            UnixNanos::try_from(self.evaluated_at)?;
+        }
         let mut ids = BTreeSet::new();
         for event in &self.events {
+            if precise {
+                UnixNanos::try_from(event.at)?;
+                if event.at > self.evaluated_at {
+                    return Err(TimeError::Future.into());
+                }
+                if event
+                    .fields
+                    .get(SOURCE_TIMESTAMP_NS)
+                    .is_some_and(|value| value.as_u64() != Some(event.at))
+                {
+                    return Err(Error::Contract(Violation::Event));
+                }
+            }
             if !valid_text(&event.id)
                 || event.at > self.evaluated_at
                 || !ids.insert(&event.id)
@@ -280,6 +322,35 @@ impl Batch {
             }
         }
         Ok(())
+    }
+
+    /// Validate the original input, then convert to the seconds used by native
+    /// matching and evidence. Callers bind custody to the original batch.
+    pub(crate) fn native_seconds(&self) -> Result<Cow<'_, Self>, Error> {
+        self.validate_native_input()?;
+        if self.format == BATCH_SECONDS {
+            return Ok(Cow::Borrowed(self));
+        }
+        let evaluated_at = UnixNanos::try_from(self.evaluated_at)?
+            .exact_seconds()?
+            .get();
+        let events = self
+            .events
+            .iter()
+            .map(|event| {
+                let at = UnixNanos::try_from(event.at)?.exact_seconds()?.get();
+                Ok(Event {
+                    at,
+                    ..event.clone()
+                })
+            })
+            .collect::<Result<Vec<_>, TimeError>>()?;
+        Ok(Cow::Owned(Self {
+            format: BATCH_SECONDS.into(),
+            tenant: self.tenant.clone(),
+            evaluated_at,
+            events,
+        }))
     }
 }
 
@@ -323,12 +394,12 @@ pub fn evaluate(package: &Package, batch: &Batch) -> Result<Receipt, Error> {
     if package.mode != Mode::Streaming || package.stream.is_some() {
         return Err(Error::Contract(Violation::Mode));
     }
-    batch.validate()?;
+    let native = batch.native_seconds()?;
     let batch_sha256 = digest(&encode(batch)?);
     let mut matches = Vec::new();
-    for event in &batch.events {
+    for event in &native.events {
         for rule_id in match_ids(package, event)? {
-            if matches.len() >= 256 {
+            if matches.len() >= crate::limits::MATCHES {
                 return Err(Error::Contract(Violation::Limit));
             }
             matches.push(Observation {

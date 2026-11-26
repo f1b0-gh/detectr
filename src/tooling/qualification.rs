@@ -1,7 +1,7 @@
 //! Host-side custody and report association. lo-spec owns Markdown semantics and execution.
+use crate::contracts::codec::{decode, digest, encode};
 use crate::tooling::authoring::{invalid, io, read_source, relative};
 use crate::{BuildError, DecisionPolicy, Package, SpecObservation};
-use enrichr::{decode, digest, encode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{

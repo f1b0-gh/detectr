@@ -49,10 +49,11 @@ context. The profile selects CPU/GPU and model revision. The optional
 [Kumo worker](adapters/kumo/README.md) loads verified local weights. See
 [advice commands](docs/advice.md), including preparation from existing receipts.
 
-**WASI 0.3 is the selected sandbox target.** Sandboxing preparation and validation
-is good practice: restrict file access, withhold network access and credentials,
-and bound memory and execution. Detection runs natively; a separate triage
-sandbox remains planned and requires no RSigma WASI patch.
+**Agentic triage requires a WASI 0.3 sandbox.** The planned agentic path must
+restrict file and tool access, mediate network access and credentials, and bound
+memory and execution, with no unsandboxed fallback. This sandbox is not yet
+implemented. RSigma detection and correlation stay native; CPU/GPU model
+inference is a separate bounded service.
 
 ## Integrations
 
@@ -72,7 +73,7 @@ cargo run --locked --no-default-features -- capabilities
 cargo run --locked --no-default-features -- match examples/sigma-package.json examples/sigma-batch.json
 ```
 
-The default build also enables `authoring` and `sql`. Results are bounded JSON;
+The default build also enables `authoring`, `sql` and `publication`. Results are bounded JSON;
 errors return a nonzero exit code. Successful zero-match results remain distinct
 from failures and source completeness. Designs and execution evidence stay in
 ignored `local/`; `docs/` describes implemented behavior.

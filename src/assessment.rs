@@ -1,5 +1,8 @@
-use crate::{Batch, Error, Observation, Package, SubjectFrom, Violation, matching::match_ids};
-use enrichr::{Fact, Request, Resolution, Role, Snapshot, Subject, digest, encode, resolve};
+mod input;
+use crate::contracts::codec::encode;
+use crate::{Batch, Error, Observation, Package, SubjectFrom, Violation};
+use enrichr::{Fact, Request, Resolution, Role, Snapshot, Subject, resolve};
+pub use input::MatchAssessmentInput;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -29,36 +32,10 @@ pub fn assess(
     observation: &Observation,
     evidence: &[Resolution],
 ) -> Result<Assessment, Error> {
-    if package.mode() != crate::Mode::Streaming || package.stream.is_some() {
-        return Err(Error::Contract(Violation::Mode));
-    }
-    batch.validate()?;
-    if observation.package_sha256 != package.pin
-        || observation.batch_sha256 != digest(&encode(batch)?)
-        || evidence.len() > 8
-    {
+    if evidence.len() > crate::limits::SINGLE_EVIDENCE {
         return Err(Error::Contract(Violation::Evidence));
     }
-    let event = batch
-        .events
-        .iter()
-        .find(|e| e.id == observation.event_id)
-        .ok_or(Error::Contract(Violation::Evidence))?;
-    if !match_ids(package, event)?.contains(&observation.rule_id) {
-        return Err(Error::Contract(Violation::Evidence));
-    }
-    assess_scoped(
-        package,
-        observation,
-        AssessmentScope {
-            rule_id: &observation.rule_id,
-            tenant: &batch.tenant,
-            fields: &event.fields,
-            event_at: event.at,
-            evaluated_at: batch.evaluated_at,
-        },
-        evidence,
-    )
+    MatchAssessmentInput::prepare(package, batch, observation)?.assess(package, evidence)
 }
 
 pub(crate) struct AssessmentScope<'a> {
@@ -75,37 +52,35 @@ pub(crate) fn assess_scoped<O: Clone + Serialize>(
     scope: AssessmentScope<'_>,
     evidence: &[Resolution],
 ) -> Result<Assessment<O>, Error> {
-    if evidence.len() > 8 {
+    if evidence.len() > crate::limits::SINGLE_EVIDENCE {
         return Err(Error::Contract(Violation::Limit));
     }
-    encode(&evidence)?;
-    let (required, missing_subjects) = required_requests(package, scope, evidence)?;
-    validate_evidence(&required, evidence)?;
-    let received: Vec<_> = evidence.iter().map(|r| &r.request).collect();
-    let requests: Vec<_> = required
-        .into_iter()
-        .filter(|q| !received.contains(&q))
-        .collect();
-    let status = if !requests.is_empty() {
-        Status::NeedsEvidence
-    } else if !missing_subjects.is_empty()
-        || evidence
-            .iter()
-            .any(|r| r.status != enrichr::Status::Available)
-    {
-        Status::Inconclusive
-    } else {
-        Status::Escalate
-    };
-    let assessment = Assessment {
-        observation: observation.clone(),
-        status,
-        requests,
-        evidence: evidence.to_vec(),
-        missing_subjects,
-    };
-    encode(&assessment)?;
-    Ok(assessment)
+    let result = assess_many(
+        package,
+        observation,
+        MultiScope {
+            rule_id: scope.rule_id,
+            tenant: scope.tenant,
+            evaluated_at: scope.evaluated_at,
+            events: vec![ScopedEvent {
+                id: "",
+                at: scope.event_at,
+                fields: scope.fields,
+            }],
+        },
+        evidence,
+    )?;
+    Ok(Assessment {
+        observation: result.observation,
+        status: result.status,
+        requests: result.requests,
+        evidence: result.evidence,
+        missing_subjects: result
+            .missing_subjects
+            .into_iter()
+            .map(|missing| missing.field)
+            .collect(),
+    })
 }
 
 /// Collect field requests and one-hop hash pivots. Unrelated evidence is ignored
@@ -224,7 +199,9 @@ pub(crate) fn validate_evidence(
     required: &[Request],
     evidence: &[Resolution],
 ) -> Result<(), Error> {
-    if required.len() > 256 || evidence.len() > 256 {
+    if required.len() > crate::limits::MULTI_EVIDENCE
+        || evidence.len() > crate::limits::MULTI_EVIDENCE
+    {
         return Err(Error::Contract(Violation::Limit));
     }
     encode(&evidence)?;
@@ -233,7 +210,7 @@ pub(crate) fn validate_evidence(
         if result.format != "enrichr.resolution/1"
             || !required.contains(&result.request)
             || received.contains(&&result.request)
-            || result.records.len() > 4096
+            || result.records.len() > crate::limits::EVIDENCE_RECORDS
             || result.snapshot_sha256.len() != 64
             || !result
                 .snapshot_sha256
@@ -302,7 +279,7 @@ pub(crate) fn assess_many<O: Clone + Serialize>(
     scope: MultiScope<'_>,
     evidence: &[Resolution],
 ) -> Result<MultiAssessment<O>, Error> {
-    if evidence.len() > 256 {
+    if evidence.len() > crate::limits::MULTI_EVIDENCE {
         return Err(Error::Contract(Violation::Limit));
     }
     encode(&evidence)?;
@@ -324,7 +301,7 @@ pub(crate) fn assess_many<O: Clone + Serialize>(
             if !required.contains(&request) {
                 required.push(request);
             }
-            if required.len() > 256 {
+            if required.len() > crate::limits::MULTI_EVIDENCE {
                 return Err(Error::Contract(Violation::Limit));
             }
         }
@@ -356,6 +333,6 @@ pub(crate) fn assess_many<O: Clone + Serialize>(
         evidence: evidence.to_vec(),
         missing_subjects,
     };
-    enrichr::decode::<serde::de::IgnoredAny>(&encode(&result)?)?;
+    crate::contracts::codec::decode::<serde::de::IgnoredAny>(&encode(&result)?)?;
     Ok(result)
 }

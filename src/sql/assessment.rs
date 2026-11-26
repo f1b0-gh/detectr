@@ -1,11 +1,12 @@
 use super::SqlResultBinding;
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{
     Assessment, Error, Mode, Package, Violation,
     assessment::{AssessmentScope, assess_scoped},
     matching::valid_fields,
 };
 use antalya_rs::RecoveryReceipt;
-use enrichr::{Resolution, decode, digest, encode, valid_text};
+use enrichr::{Resolution, valid_text};
 use rsigma_antalya_runner::execution::VerifiedResult;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -49,7 +50,7 @@ impl RetainedSqlEvents {
         if projection.format != "detectr.sql-events/1" {
             return Err(Error::Contract(Violation::Version));
         }
-        if projection.events.len() > 256 {
+        if projection.events.len() > crate::limits::RETAINED_SQL_EVENTS {
             return Err(Error::Contract(Violation::Limit));
         }
         let mut ids = BTreeSet::new();
@@ -105,6 +106,24 @@ impl SqlAssessmentInput {
         let input = Self { document };
         input.validate()?;
         Ok(input)
+    }
+
+    pub(crate) fn check_package(&self, package: &Package) -> Result<(), Error> {
+        if package.mode() != Mode::Sql {
+            return Err(Error::Contract(Violation::Mode));
+        }
+        let doc = &self.document;
+        let observation = &doc.observation;
+        if package.pin() != observation.package_sha256
+            || !package
+                .collection
+                .rules
+                .iter()
+                .any(|rule| rule.id.as_deref() == Some(&observation.rule_id))
+        {
+            return Err(Error::Contract(Violation::Evidence));
+        }
+        Ok(())
     }
 
     pub(crate) fn decision_scope(&self) -> Result<crate::decision::DecisionScope<'_>, Error> {
@@ -221,20 +240,9 @@ pub fn assess_sql(
     input: &SqlAssessmentInput,
     evidence: &[Resolution],
 ) -> Result<Assessment<SqlObservation>, Error> {
-    if package.mode() != Mode::Sql {
-        return Err(Error::Contract(Violation::Mode));
-    }
+    input.check_package(package)?;
     let doc = &input.document;
     let observation = &doc.observation;
-    if package.pin() != observation.package_sha256
-        || !package
-            .collection
-            .rules
-            .iter()
-            .any(|rule| rule.id.as_deref() == Some(&observation.rule_id))
-    {
-        return Err(Error::Contract(Violation::Evidence));
-    }
     assess_scoped(
         package,
         observation,

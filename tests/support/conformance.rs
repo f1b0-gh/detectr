@@ -2,15 +2,44 @@
 use detectr::{Error, Package, StreamTask, Violation, run_stream};
 use enrichr::{decode, encode};
 use serde_json::{Value, json};
+
+const DISTINCT_RULES: &str = include_str!("../fixtures/conformance/distinct-rules.yml");
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RuleProfile {
+    Detection,
+    EventCount,
+    DistinctExecutables,
+}
+
+impl RuleProfile {
+    pub fn rule_id(self) -> &'static str {
+        match self {
+            Self::Detection => "tool",
+            Self::EventCount => "repeated",
+            Self::DistinctExecutables => "distinct-executables",
+        }
+    }
+
+    pub fn expected_count(self, case: &Value) -> Option<u64> {
+        match self {
+            Self::Detection => None,
+            Self::EventCount => case["correlations"].as_u64(),
+            Self::DistinctExecutables => case["distinct_executables"]["count"].as_u64(),
+        }
+    }
+}
 pub fn corpus() -> Result<Value, Error> {
     Ok(decode(include_bytes!(
         "../fixtures/conformance/cases.json"
     ))?)
 }
-pub fn package(mode: &str, correlation: bool) -> Result<Package, Error> {
+pub fn package(mode: &str, profile: RuleProfile) -> Result<Package, Error> {
     let mut rules = include_str!("../fixtures/conformance/rules.yml").to_owned();
-    if correlation {
-        rules.push_str("---\ntitle: Repeated tool\nid: repeated\ngenerate: true\ncorrelation:\n  type: event_count\n  rules: [tool]\n  group-by: [process.executable]\n  timespan: 5s\n  window: sliding\n  condition: {gte: 2}\n");
+    match profile {
+        RuleProfile::Detection => {}
+        RuleProfile::EventCount => rules.push_str("---\ntitle: Repeated tool\nid: repeated\ngenerate: true\ncorrelation:\n  type: event_count\n  rules: [tool]\n  group-by: [process.executable]\n  timespan: 5s\n  window: sliding\n  condition: {gte: 2}\n"),
+        RuleProfile::DistinctExecutables => rules = DISTINCT_RULES.to_owned(),
     }
     let mut doc = json!({"format":"detectr.package/2","id":"conformance","revision":"1","mode":mode,"rules":rules,"checks":[]});
     if mode == "streaming" {
@@ -47,7 +76,7 @@ pub fn verify_streaming() -> Result<Value, Box<dyn std::error::Error>> {
     let cases = corpus["cases"].as_array().ok_or("missing cases")?;
     let mut reports = Vec::new();
     for case in cases {
-        let package = package("streaming", false)?;
+        let package = package("streaming", RuleProfile::Detection)?;
         let watermark = if case["late"].is_array() { 12 } else { 15 };
         let task = task(&case["rows"], None, 0, watermark)?;
         let result = run_stream(&package, &task, None);
@@ -57,7 +86,28 @@ pub fn verify_streaming() -> Result<Value, Box<dyn std::error::Error>> {
                 "{}",
                 case["id"]
             );
-            reports.push(json!({"case":case["id"],"refusal":"contract.event"}));
+            let mut report = json!({"case":case["id"],"refusal":"contract.event"});
+            if let Some(expected) = case["strict_stream_refusal"].as_str() {
+                let mut strict = task;
+                strict.format = "detectr.stream-task/2".into();
+                strict.watermark *= 1_000_000_000;
+                strict.batch.format = "detectr.batch/2".into();
+                strict.batch.evaluated_at *= 1_000_000_000;
+                let rows = case["rows"].as_array().ok_or("missing precise rows")?;
+                for (event, row) in strict.batch.events.iter_mut().zip(rows) {
+                    event.at = row["at_us"]
+                        .as_u64()
+                        .and_then(|time| time.checked_mul(1_000))
+                        .ok_or("invalid precise event instant")?;
+                }
+                let error = run_stream(&package, &strict, None)
+                    .err()
+                    .ok_or("strict stream admitted fractional input")?;
+                let code = error.diagnostic().code;
+                assert_eq!(code, expected, "{}", case["id"]);
+                report["strict_refusal"] = json!(code);
+            }
+            reports.push(report);
             continue;
         }
         let result = result?;
@@ -75,7 +125,7 @@ pub fn verify_streaming() -> Result<Value, Box<dyn std::error::Error>> {
             "stable replay"
         );
         let restored = restore(&result.checkpoint)?;
-        let fresh = self::package("streaming", false)?;
+        let fresh = self::package("streaming", RuleProfile::Detection)?;
         let resumed = self::task(&json!([]), Some(&restored), result.receipt.to_offset, 16)?;
         assert_eq!(
             encode(&run_stream(&package, &resumed, Some(&result.checkpoint))?)?,
@@ -89,8 +139,12 @@ pub fn verify_streaming() -> Result<Value, Box<dyn std::error::Error>> {
                 Err(Error::Contract(Violation::Event))
             ));
         }
-        if let Some(expected) = case["correlations"].as_u64() {
-            let correlated = run_stream(&self::package("streaming", true)?, &task, None)?;
+        if let Some(expected) = RuleProfile::EventCount.expected_count(case) {
+            let correlated = run_stream(
+                &self::package("streaming", RuleProfile::EventCount)?,
+                &task,
+                None,
+            )?;
             let restored = restore(&correlated.checkpoint)?;
             let next = self::task(
                 &json!([{"id":"resume","at_us":16000000,"executable":"tool.exe"}]),
@@ -100,12 +154,12 @@ pub fn verify_streaming() -> Result<Value, Box<dyn std::error::Error>> {
             )?;
             assert_eq!(
                 encode(&run_stream(
-                    &self::package("streaming", true)?,
+                    &self::package("streaming", RuleProfile::EventCount)?,
                     &next,
                     Some(&correlated.checkpoint)
                 )?)?,
                 encode(&run_stream(
-                    &self::package("streaming", true)?,
+                    &self::package("streaming", RuleProfile::EventCount)?,
                     &next,
                     Some(&restored)
                 )?)?,
@@ -116,14 +170,34 @@ pub fn verify_streaming() -> Result<Value, Box<dyn std::error::Error>> {
                     .receipt
                     .matches
                     .iter()
-                    .filter(|m| m.rule_id == "repeated")
+                    .filter(|m| m.rule_id == RuleProfile::EventCount.rule_id())
                     .count() as u64,
                 expected,
                 "{}",
                 case["id"]
             );
         }
-        reports.push(json!({"case":case["id"],"receipt":result.receipt,"replay_identical":true,"restart_identical":true}));
+        let mut report = json!({"case":case["id"],"receipt":result.receipt,"replay_identical":true,"restart_identical":true});
+        let distinct = RuleProfile::DistinctExecutables;
+        if let Some(expected) = distinct.expected_count(case) {
+            let result = run_stream(&self::package("streaming", distinct)?, &task, None)?;
+            let triggers: Vec<_> = result
+                .receipt
+                .matches
+                .iter()
+                .map(|hit| {
+                    assert_eq!(hit.rule_id, distinct.rule_id());
+                    hit.trigger_event_id.as_str()
+                })
+                .collect();
+            assert_eq!(triggers.len() as u64, expected, "{}", case["id"]);
+            assert_eq!(
+                json!(triggers),
+                case["distinct_executables"]["native_triggers"]
+            );
+            report["distinct_executable_triggers"] = json!(triggers);
+        }
+        reports.push(report);
     }
     Ok(json!(reports))
 }
@@ -165,5 +239,6 @@ fn restore(checkpoint: &detectr::StreamCheckpoint) -> Result<detectr::StreamChec
 }
 pub fn fixture_pins() -> Value {
     json!({"corpus_sha256":enrichr::digest(include_bytes!("../fixtures/conformance/cases.json")),
-        "rules_sha256":enrichr::digest(include_bytes!("../fixtures/conformance/rules.yml"))})
+        "rules_sha256":enrichr::digest(include_bytes!("../fixtures/conformance/rules.yml")),
+        "distinct_rules_sha256":enrichr::digest(DISTINCT_RULES.as_bytes())})
 }

@@ -1,5 +1,6 @@
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{Error, Package, Violation};
-use enrichr::{Role, Snapshot, decode, digest, encode, valid_text};
+use enrichr::{Role, Snapshot, valid_text};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 

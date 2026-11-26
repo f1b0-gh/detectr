@@ -43,6 +43,20 @@ impl Diagnostic {
 fn classify(
     error: &(dyn StdError + 'static),
 ) -> (&'static str, &'static str, Option<&'static str>) {
+    if let Some(error) = error.downcast_ref::<crate::contracts::TimeError>() {
+        return match error {
+            crate::contracts::TimeError::PrecisionLoss => (
+                "time.precision_loss",
+                "native whole-second conversion would lose timestamp precision",
+                None,
+            ),
+            _ => (
+                "time.invalid",
+                "timestamp is outside the admitted range",
+                None,
+            ),
+        };
+    }
     if error.is::<crate::advice::AdviceError>() {
         return (
             "advice.invalid",
@@ -107,8 +121,10 @@ fn classify(
                 ),
             },
             Error::Evidence(source) => classify(source),
+            Error::Time(source) => classify(source),
             #[cfg(feature = "authoring")]
             Error::Authoring(source) => classify(source),
+            #[cfg(feature = "publication")]
             Error::Storage(source) => classify(source),
             Error::Parse(_) => (
                 "sigma.parse",
@@ -168,6 +184,7 @@ fn classify(
             ),
         };
     }
+    #[cfg(feature = "publication")]
     if let Some(error) = error.downcast_ref::<crate::publication::StorageError>() {
         return match error {
             crate::publication::StorageError::Limit => (

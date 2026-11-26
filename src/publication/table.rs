@@ -3,7 +3,8 @@ use super::{
     Capture, PartitionPlan, Publication, RawPublication, Result, StorageError, StoredEvent,
     TimePartition, parse_timestamp_ns, pin, text,
 };
-use enrichr::{decode, digest, encode, valid_text, verify};
+use crate::contracts::codec::{decode, digest, encode, verify};
+use enrichr::valid_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

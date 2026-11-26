@@ -8,7 +8,8 @@ publish = false
 default-run = "detectr"
 
 [features]
-default = ["authoring", "sql"]
+default = ["authoring", "sql", "publication"]
+publication = []
 authoring = ["dep:serde_yaml_bw", "dep:yaml_serde", "dep:rustix"]
 sql = ["dep:antalya-rs", "dep:rsigma-antalya-runner"]
 
@@ -19,6 +20,7 @@ path = "src/main.rs"
 [[bin]]
 name = "publication-plan"
 path = "src/bin/publication-plan.rs"
+required-features = ["publication"]
 
 [dependencies]
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
@@ -111,3 +113,19 @@ required-features = ["sql"]
 [[test]]
 name = "conformance_live"
 required-features = ["sql"]
+
+[[test]]
+name = "publication"
+required-features = ["publication"]
+
+[[test]]
+name = "publication_cli"
+required-features = ["publication"]
+
+[[test]]
+name = "storage"
+required-features = ["publication"]
+
+[[example]]
+name = "partition_simulation"
+required-features = ["publication"]

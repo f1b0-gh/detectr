@@ -1,6 +1,6 @@
 //! Human-authored files compile into the existing runtime contracts; no task execution.
 use crate::Error;
-use enrichr::{digest, encode};
+use crate::contracts::codec::{digest, encode};
 use serde::Serialize;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, io::Write, path::Path};
@@ -150,8 +150,8 @@ fn prepare(source: &Path, lo_spec: Option<&Path>) -> Result<Bundle, BuildError> 
             }
         }
         let (files, inventory) = crate::tooling::qualification::prepare_specs(&directory, checker)?;
-        let mut lock: serde_json::Value =
-            enrichr::decode(&bundle.lock).map_err(|e| contract(MANIFEST, e.into()))?;
+        let mut lock: serde_json::Value = crate::contracts::codec::decode(&bundle.lock)
+            .map_err(|e| contract(MANIFEST, e.into()))?;
         for (name, bytes) in files {
             lock["sources"][format!("{specs}/{name}")] = json!(digest(&bytes));
             bundle.artifacts.insert(format!("specs/{name}"), bytes);

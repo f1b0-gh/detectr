@@ -49,12 +49,15 @@ fn semantic_api_paths_keep_the_existing_types() -> Result<(), Box<dyn std::error
         enrichr::encode(&detectr::evaluate(&package, &batch)?)?,
         enrichr::encode(&detectr::matching::evaluate(&package, &batch)?)?
     );
-    let contract = detectr::publication::TableContract::compile(
-        include_bytes!("../examples/storage/raw-profile.json"),
-        None,
-    )?;
-    let _: detectr::storage::TableContract =
-        detectr::publication::TableContract::admit(&enrichr::encode(&contract)?)?;
+    #[cfg(feature = "publication")]
+    {
+        let contract = detectr::publication::TableContract::compile(
+            include_bytes!("../examples/storage/raw-profile.json"),
+            None,
+        )?;
+        let _: detectr::storage::TableContract =
+            detectr::publication::TableContract::admit(&enrichr::encode(&contract)?)?;
+    }
     Ok(())
 }
 

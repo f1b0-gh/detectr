@@ -1,6 +1,7 @@
 //! Direct alerts from a bounded, versioned local indicator snapshot.
+use crate::contracts::codec::{decode, digest};
 use crate::{Batch, Error, Mode, Violation};
-use enrichr::{decode, digest, valid_text};
+use enrichr::valid_text;
 mod identity;
 mod prepared;
 pub use prepared::PreparedIocs;

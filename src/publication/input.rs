@@ -1,6 +1,7 @@
 //! Local host adapter for trusted references to existing artifacts.
 use super::{AdmittedBatch, Capture, Publication, RawPublication, Result, StorageError};
-use enrichr::{decode, valid_text};
+use crate::contracts::codec::decode;
+use enrichr::valid_text;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 #[derive(Deserialize)]
@@ -33,7 +34,7 @@ struct Input {
 /// The host supplies accepted digests and authenticates capture provenance. This
 /// is not a sandbox, remote resolver, custody store or new event envelope.
 pub fn read_batch(path: &Path) -> Result<AdmittedBatch> {
-    let input: Input = decode(&enrichr::read(path)?)?;
+    let input: Input = decode(&crate::contracts::codec::read(path)?)?;
     if input.format != "pipeline.publication-input/1" {
         return Err(StorageError::Contract);
     }
@@ -43,7 +44,8 @@ pub fn read_batch(path: &Path) -> Result<AdmittedBatch> {
         }
         Ok(path.parent().unwrap_or_else(|| Path::new(".")).join(name))
     };
-    let read = |name: &str| -> Result<Vec<u8>> { Ok(enrichr::read(&resolve(name)?)?) };
+    let read =
+        |name: &str| -> Result<Vec<u8>> { Ok(crate::contracts::codec::read(&resolve(name)?)?) };
     match input.source {
         Reference::Normalized {
             capture,

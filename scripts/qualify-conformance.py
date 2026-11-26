@@ -10,17 +10,43 @@ import sys
 sys.dont_write_bytecode = True
 import qualification_support as helpers
 
-def verify_report(report, corpus_bytes, rules_bytes):
-    for key,data in [('corpus_sha256',corpus_bytes),('rules_sha256',rules_bytes)]:
-        if report.get(key)!=hashlib.sha256(data).hexdigest():
+def verify_report(report, corpus_bytes, rules_bytes, distinct_rules_bytes):
+    for key, data in [
+        ('corpus_sha256', corpus_bytes),
+        ('rules_sha256', rules_bytes),
+        ('distinct_rules_sha256', distinct_rules_bytes),
+    ]:
+        if report.get(key) != hashlib.sha256(data).hexdigest():
             raise ValueError('supplied test binary does not bind the current corpus and rules')
-    if (len(report.get('receipts',[])),len(report.get('refusals',[])),len(report.get('streaming',[])),len(report.get('coverage',[])))!=(24,2,8,4):
+    corpus = json.loads(corpus_bytes)
+    expected_distinct = {
+        case['id']: case['distinct_executables']
+        for case in corpus['cases'] if 'distinct_executables' in case
+    }
+    counts = tuple(len(report.get(key, [])) for key in ['receipts', 'refusals', 'streaming', 'coverage'])
+    if counts != (24 + 2 * len(expected_distinct), 2, 8, 4):
         raise ValueError('missing actual qualification evidence')
     if not all(r['receipt']['completion']['query_id'] and r['receipt']['source_sha256'] for r in report['receipts']):
         raise ValueError('missing verified completion')
-    expected={c['id']:c['reasons'] for c in json.loads(corpus_bytes)['coverage']}
-    actual={c['case']:c['report']['roles'][0]['reasons'] for c in report['coverage']}
-    if actual!=expected:raise ValueError('coverage evidence does not match the corpus')
+    expected = {case['id']: case['reasons'] for case in corpus['coverage']}
+    actual = {row['case']: row['report']['roles'][0]['reasons'] for row in report['coverage']}
+    if actual != expected:
+        raise ValueError('coverage evidence does not match the corpus')
+    expected_sql = sorted(
+        (case, backend, 'initial', values['count'])
+        for case, values in expected_distinct.items() for backend in ['hot', 'iceberg']
+    )
+    actual_sql = sorted(
+        (row['case'], row['backend'], row['snapshot'], len(row['receipt']['matches']))
+        for row in report['receipts'] if row.get('rule') == 'distinct-executables'
+    )
+    expected_native = sorted((case, values['native_triggers']) for case, values in expected_distinct.items())
+    actual_native = sorted(
+        (row['case'], row['distinct_executable_triggers'])
+        for row in report['streaming'] if 'distinct_executable_triggers' in row
+    )
+    if actual_sql != expected_sql or actual_native != expected_native:
+        raise ValueError('distinct executable evidence does not match the corpus')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -38,6 +64,7 @@ def main():
     root=Path(__file__).resolve().parents[1]
     corpus_bytes=(root/'tests/fixtures/conformance/cases.json').read_bytes()
     rules_bytes=(root/'tests/fixtures/conformance/rules.yml').read_bytes()
+    distinct_rules_bytes=(root/'tests/fixtures/conformance/distinct-rules.yml').read_bytes()
     corpus=json.loads(corpus_bytes)
     if corpus['format']!='detectr.conformance/1' or len(corpus['cases'])!=8:raise ValueError('unexpected corpus')
     container=os.environ['ANTALYA_TEST_CONTAINER']
@@ -94,8 +121,8 @@ def main():
         DETECTR_CONFORMANCE_METADATA=str(path),DETECTR_CONFORMANCE_REPORT=str(work/'receipts.json')))
     (work/'rust-test.log').write_text(output)
     report=json.loads((work/'receipts.json').read_text())
-    verify_report(report,corpus_bytes,rules_bytes)
-    summary={'status':'passed','cases':8,'verified_reads':24,'identity_refusals':2,
+    verify_report(report,corpus_bytes,rules_bytes,distinct_rules_bytes)
+    summary={'status':'passed','cases':8,'verified_reads':len(report['receipts']),'identity_refusals':2,
         'data_budget_bytes':args.data_budget_bytes,'physical_fixture_bytes':used(),
         'scope':'business projections only; no engine-identity, completeness or throughput equivalence'}
     (work/'report.json').write_text(json.dumps(summary,indent=2))

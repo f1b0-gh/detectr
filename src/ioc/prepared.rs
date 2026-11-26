@@ -3,8 +3,9 @@ use super::{
     IocReceipt, IocSnapshot,
     identity::{Key, Prefix},
 };
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{Batch, Error, Event, Violation};
-use enrichr::{decode, digest, encode, valid_text};
+use enrichr::valid_text;
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Entry<'a> {

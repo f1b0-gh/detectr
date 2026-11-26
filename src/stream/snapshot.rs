@@ -1,6 +1,7 @@
 use super::{StreamConfig, package::ENGINE_CAP};
+use crate::contracts::codec::{decode, encode};
 use crate::{Error, Package, Violation};
-use enrichr::{decode, encode, valid_text};
+use enrichr::valid_text;
 use rsigma_eval::{CorrelationSnapshot, GroupKey, WindowState};
 use rsigma_parser::{CorrelationRule, CorrelationType};
 use serde_json::Value;

@@ -1,5 +1,5 @@
 use detectr::Error;
-use enrichr::{digest, read, write_stdout};
+use detectr::contracts::codec::{digest, read, write_stdout};
 use std::path::Path;
 pub(super) fn run(args: &[String]) -> Result<bool, Error> {
     if let [command, source, rest @ ..] = args

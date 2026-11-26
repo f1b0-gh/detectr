@@ -19,6 +19,10 @@ fn capabilities_and_inspection_describe_real_compiled_worker() -> Result {
     assert_eq!(doc["format"], "detectr.capabilities/1");
     assert_eq!(doc["features"]["sql"], cfg!(feature = "sql"));
     assert_eq!(doc["features"]["authoring"], cfg!(feature = "authoring"));
+    assert_eq!(
+        doc["features"]["publication"],
+        cfg!(feature = "publication")
+    );
     assert_eq!(doc["limits"]["batch_events"], 256);
     for (file, kind) in [
         ("examples/sigma-package.json", "sigma"),

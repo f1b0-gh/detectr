@@ -42,6 +42,6 @@ fn require(condition: bool, violation: Violation) -> Result<(), AdviceError> {
 }
 fn admitted<T: serde::de::DeserializeOwned>(bytes: &[u8], pin: &str) -> Result<T, AdviceError> {
     require(bytes.len() <= enrichr::MAX_BYTES, Violation::Limit)?;
-    enrichr::verify(bytes, pin)?;
-    Ok(enrichr::decode(bytes)?)
+    crate::contracts::codec::verify(bytes, pin)?;
+    Ok(crate::contracts::codec::decode(bytes)?)
 }

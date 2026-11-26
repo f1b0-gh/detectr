@@ -1,9 +1,9 @@
 use super::CliError;
+use detectr::contracts::codec::{decode, read, write_stdout};
 use detectr::{
     Batch, Error, Package, Violation,
     advice::{AdviceConfig, AdviceRequest, ModelProfile, RetainedMatches, UnavailableReason},
 };
-use enrichr::{decode, read, write_stdout};
 use std::path::Path;
 
 pub(super) fn run(args: &[String]) -> Result<bool, CliError> {
@@ -95,7 +95,7 @@ pub(super) fn run(args: &[String]) -> Result<bool, CliError> {
             write_stdout(&request.check_response(&read(Path::new(response))?, response_pin)?)?;
         }
         ("advice-unavailable", [request, request_pin, reason]) => {
-            let reason: UnavailableReason = decode(&enrichr::encode(reason)?)?;
+            let reason: UnavailableReason = decode(&detectr::contracts::codec::encode(reason)?)?;
             write_stdout(
                 &AdviceRequest::admit(&read(Path::new(request))?, request_pin, &profile)?
                     .unavailable(reason)?,

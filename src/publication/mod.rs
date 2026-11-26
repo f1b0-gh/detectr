@@ -1,6 +1,7 @@
 //! Finite publication admission and local reference loading. No catalog or retry ownership.
+use crate::contracts::codec::{decode, digest, encode, verify};
 use crate::limits::ARTIFACT_BYTES as MAX_BYTES;
-use enrichr::{decode, digest, encode, valid_text, verify};
+use enrichr::valid_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

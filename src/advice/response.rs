@@ -1,5 +1,5 @@
 use super::{AdviceError, AdviceRequest, MAX_RESPONSE_BYTES, Violation, admitted, require};
-use enrichr::encode;
+use crate::contracts::codec::encode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};

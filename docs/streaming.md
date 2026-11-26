@@ -40,6 +40,15 @@ checkpoint object or use the same encoder; a pretty-printed extraction will not
 match the receipt. `StreamCheckpoint::restore(bytes, accepted_sha256)` verifies
 this custody binding; `run_stream` also checks package, tenant, stream and state.
 
+To avoid JSON extraction, append `--checkpoint-out FILE` to either stream command.
+Detectr writes the exact checkpoint bytes to a new file and returns the receipt
+plus `checkpoint_artifact` containing its digest and byte length. It refuses to
+overwrite any existing path. The file is synchronized before successful output;
+the host still owns acceptance and durable publication. An interrupted process
+can leave an unaccepted file; do not treat file existence as a successful receipt
+or retry by overwriting an accepted checkpoint. Keep the ordinary embedded
+checkpoint output when using the existing extraction protocol.
+
 A task contains `format: "detectr.stream-task/1"`, `stream_id`, `from_offset`,
 `predecessor_sha256`, `watermark` and an ordinary Detectr `batch`. Genesis starts
 at offset zero with no predecessor. Every successor names the accepted checkpoint
@@ -47,12 +56,26 @@ and its `next_offset`. Offsets count events in that stream; source adapters own
 the mapping to source cursors and globally stable event IDs.
 
 Events must be strictly ordered by `(at, id)`, including across checkpoints.
-All times are nonnegative Unix seconds. Events must be at or above the previous
-watermark and at or below the new watermark; equality at the watermark is allowed.
+In version 1 all times are nonnegative Unix seconds. Events must be at or above
+the previous watermark and at or below the new watermark. Equality is allowed.
 The watermark must not exceed the batch's `evaluated_at` or `i64::MAX / 2`.
 An empty successor must advance the watermark: it expires old windows without
 inventing a matching event. Late or unordered work is refused. The coordinator
 must choose a separate replay/correction policy instead of silently inserting it.
+
+`detectr.stream-task/2` pairs with `detectr.batch/2` and carries `at`,
+`evaluated_at` and `watermark` in integer Unix nanoseconds. Native RSigma uses
+seconds for event time, window calculations and expiry. The version-2 task
+refuses the entire step if any time requires rounding, including the cutoff or
+the watermark of an empty step. Exact conversion preserves the order and
+watermark comparisons. Its checkpoint identifies the strict precision profile.
+Each successor uses a predecessor from the same profile.
+
+Both task versions produce `detectr.stream-receipt/1` and
+`detectr.stream-checkpoint/1` with times in seconds. The receipt's `task_sha256`
+binds the original task, including its time unit and inputs. Supply whole-second
+event times from `UnixNanos::exact_seconds` and the original fields in a
+`detectr.stream-events/1` assessment projection.
 
 The receipt binds the package, task, tenant/stream, predecessor, consumed offset
 interval, watermark, original `evaluated_at`, processed count, matches and successor digest. Retrying the

@@ -1,10 +1,11 @@
 //! A finite qualification view over actual matching and guarded decisions.
 //! Fixture ownership supplies the synthetic pins; this grants no deployment authority.
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{
     Batch, DecisionDisposition, DecisionPolicy, Error, Package, RetainedDecisionEvidence,
     Violation, decide, evaluate,
 };
-use enrichr::{Request, Snapshot, decode, digest, encode};
+use enrichr::{Request, Snapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

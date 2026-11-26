@@ -1,9 +1,9 @@
 //! Bounded, explicit scenarios over the actual checkpoint and local IOC APIs.
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{
     Batch, Error, IocPackage, IocReceipt, IocSnapshot, Package, PreparedIocs, StreamCheckpoint,
     StreamResult, StreamTask, Violation, run_stream,
 };
-use enrichr::{decode, digest, encode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 

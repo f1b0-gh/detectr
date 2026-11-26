@@ -1,9 +1,10 @@
+use detectr::contracts::codec::{decode, digest, read, write_stdout};
 use detectr::{
     AnalystGuide, Batch, Error, IocPackage, Package, ProjectionPlan, RetainedNormalizedInput,
     StreamCheckpoint, Violation, evaluate, match_iocs, project_events, run_stream,
 };
-use enrichr::{decode, digest, read, write_stdout};
 mod advice;
+mod stream;
 #[cfg(feature = "authoring")]
 mod tooling;
 #[cfg(feature = "sql")]
@@ -31,6 +32,9 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
         return Ok(());
     }
     if advice::run(args)? {
+        return Ok(());
+    }
+    if stream::run(args)? {
         return Ok(());
     }
     if let Some(command) = args.first() {
@@ -183,7 +187,7 @@ pub(super) fn help() -> String {
         "       detectr inspect PACKAGE",
         "       detectr match PACKAGE BATCH",
         "       detectr match-iocs PACKAGE SNAPSHOT BATCH",
-        "       detectr stream PACKAGE TASK [CHECKPOINT ACCEPTED_SHA256]",
+        "       detectr stream PACKAGE TASK [CHECKPOINT ACCEPTED_SHA256] [--checkpoint-out FILE]",
         "       detectr project PLAN INPUT ACCEPTED_SHA256 EVALUATED_AT",
         "       detectr spec-observe INPUT",
         "       detectr guide-index|guide PACKAGE RULE GUIDE",

@@ -1,7 +1,8 @@
 use super::{MAX_TIME, StreamMatch, StreamReceipt, valid_pin};
+use crate::contracts::codec::{decode, digest, encode};
 use crate::limits::ARTIFACT_BYTES as MAX_BYTES;
 use crate::{Batch, Error, Event, Package, Violation};
-use enrichr::{Resolution, decode, digest, encode, valid_text};
+use enrichr::{Resolution, valid_text};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,8 +32,8 @@ impl RetainedStreamReceipt {
             || (receipt.from_offset > 0 && receipt.predecessor_sha256.is_none())
             || !valid_text(&receipt.tenant)
             || !valid_text(&receipt.stream_id)
-            || receipt.processed > 256
-            || receipt.matches.len() > 256
+            || receipt.processed > crate::limits::BATCH_EVENTS
+            || receipt.matches.len() > crate::limits::MATCHES
             || receipt.to_offset.checked_sub(receipt.from_offset) != Some(receipt.processed as u64)
             || receipt.watermark > MAX_TIME
             || receipt.watermark > receipt.evaluated_at
@@ -337,7 +338,7 @@ fn validate_match(hit: &StreamMatch, latest: u64) -> Result<(), Error> {
         || !valid_text(&hit.rule_id)
         || !valid_text(&hit.trigger_event_id)
         || hit.at > latest
-        || hit.emission >= 256
+        || hit.emission >= crate::limits::MATCHES
     {
         return Err(Error::Contract(Violation::Evidence));
     }

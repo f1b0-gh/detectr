@@ -13,7 +13,7 @@ pub mod coverage;
 pub mod decision;
 pub use decision::{
     DecisionDisposition, DecisionPolicy, GuardedDecision, RetainedDecisionEvidence, decide,
-    decide_stream,
+    decide_match, decide_stream,
 };
 #[cfg(feature = "sql")]
 pub use decision::{decide_sql, decide_sql_correlation};
@@ -44,8 +44,10 @@ pub use specification::{
 };
 #[cfg(feature = "sql")]
 mod corpus;
+#[cfg(feature = "publication")]
 pub mod publication;
 /// Compatibility path for the publication contracts.
+#[cfg(feature = "publication")]
 pub use publication as storage;
 pub mod contracts;
 pub mod diagnostics;
@@ -54,7 +56,9 @@ pub mod limits;
 #[cfg(feature = "sql")]
 pub use corpus::CorpusSelection;
 pub mod stream;
-pub use assessment::{Assessment, MissingSubject, MultiAssessment, Status, assess};
+pub use assessment::{
+    Assessment, MatchAssessmentInput, MissingSubject, MultiAssessment, Status, assess,
+};
 pub use ioc::{
     FeedStatus, Indicator, IndicatorMatch, IocAlert, IocBinding, IocCoverage, IocKind, IocPackage,
     IocReceipt, IocSnapshot, PreparedIocs, match_iocs,
@@ -96,6 +100,7 @@ pub enum Violation {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[cfg(feature = "publication")]
     #[error("storage admission failed")]
     Storage(#[from] storage::StorageError),
     #[cfg(feature = "authoring")]
@@ -107,6 +112,8 @@ pub enum Error {
     Timestamp(#[from] time::error::Parse),
     #[error("normalized event timestamp formatting failed")]
     TimestampFormat(#[from] time::error::Format),
+    #[error("invalid native timestamp: {0}")]
+    Time(#[from] contracts::TimeError),
     #[error("invalid or unsupported detection contract: {0:?}")]
     Contract(Violation),
     #[error("evidence contract failed")]

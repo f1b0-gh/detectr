@@ -93,6 +93,34 @@ fn precision_is_explicit_and_exact_nanoseconds_are_retained() -> Result<(), Erro
 }
 
 #[test]
+fn version_two_projects_the_exact_instant_and_uses_a_nanosecond_cutoff() -> Result<(), Error> {
+    let mut input = input_doc();
+    input["rows"][0]["payload"]["@timestamp"] = json!("1970-01-01T00:00:10.123456789Z");
+    input["rows"][1]["payload"]["@timestamp"] = json!("1970-01-01T00:00:10.123456790Z");
+    let mut plan = plan_doc();
+    plan["format"] = json!("detectr.projection-plan/2");
+    plan["timestamp_policy"] = json!("preserve_nanos");
+    let plan = ProjectionPlan::admit(&encode(&plan)?)?;
+    let input = admit(&input)?;
+    assert!(matches!(
+        project_events(&plan, &input, 10_123_456_789),
+        Err(Error::Time(detectr::contracts::TimeError::Future))
+    ));
+    let projected = project_events(&plan, &input, 10_123_456_790)?;
+    assert_eq!(projected.batch.format, "detectr.batch/2");
+    assert_eq!(projected.batch.evaluated_at, 10_123_456_790);
+    assert_eq!(projected.batch.events[0].at, 10_123_456_789);
+    assert_eq!(projected.batch.events[1].at, 10_123_456_790);
+    assert_eq!(projected.receipt.format, "detectr.projection-receipt/2");
+    assert_eq!(projected.receipt.rounded_events, 0);
+    assert_eq!(
+        projected.receipt.batch_sha256,
+        digest(&encode(&projected.batch)?)
+    );
+    Ok(())
+}
+
+#[test]
 fn time_parser_refuses_noncanonical_invalid_negative_and_future_values() -> Result<(), Error> {
     for time in [
         "1970-01-01T00:00:10Z",

@@ -1,5 +1,6 @@
+use crate::contracts::codec::{digest, encode};
 use crate::{Error, Mode, Package, Violation};
-use enrichr::{digest, encode, valid_text};
+use enrichr::valid_text;
 use rsigma_antalya_runner::source::{SourceManifest, prepare_scan};
 use serde::Serialize;
 use serde_json::Value;
@@ -247,6 +248,7 @@ fn source_context(
     if package.mode != Mode::Sql {
         return Err(Error::Contract(Violation::Mode));
     }
+    crate::contracts::validate_values(std::iter::once(manifest))?;
     let bytes = encode(manifest)?;
     if bytes.len() > 32_768
         || if selected {

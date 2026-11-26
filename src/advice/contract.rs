@@ -4,8 +4,9 @@ use super::{
     features::{COLUMNS, Fields},
     require,
 };
+use crate::contracts::codec::{digest, encode};
 use crate::{Batch, Package, contracts::is_sha256, evaluate};
-use enrichr::{digest, encode, valid_text};
+use enrichr::valid_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -337,7 +338,7 @@ impl AdviceRequest {
             let mut context = Vec::with_capacity(self.document.context.rows.len());
             for row in &self.document.context.rows {
                 let mut fields: serde_json::Map<String, Value> =
-                    enrichr::decode(&encode(&row.features)?)?;
+                    crate::contracts::codec::decode(&encode(&row.features)?)?;
                 fields.insert(self.profile.document.target.clone(), json!(row.label));
                 context.push(fields);
             }
@@ -387,29 +388,13 @@ pub(super) fn bounded_batch_values(batch: &Batch) -> Result<(), AdviceError> {
         batch.events.len() <= crate::limits::BATCH_EVENTS,
         Violation::Limit,
     )?;
-    let mut seen = 0usize;
     for event in &batch.events {
         require(
             event.fields.len() <= crate::limits::EVENT_FIELDS,
             Violation::Limit,
         )?;
-        let mut pending: Vec<_> = event.fields.values().map(|value| (value, 0usize)).collect();
-        while let Some((value, depth)) = pending.pop() {
-            seen += 1;
-            require(depth <= 32 && seen <= 100_000, Violation::Limit)?;
-            let available = 100_000usize.saturating_sub(seen + pending.len());
-            match value {
-                Value::Array(values) => {
-                    require(values.len() <= available, Violation::Limit)?;
-                    pending.extend(values.iter().map(|v| (v, depth + 1)));
-                }
-                Value::Object(values) => {
-                    require(values.len() <= available, Violation::Limit)?;
-                    pending.extend(values.values().map(|v| (v, depth + 1)));
-                }
-                _ => {}
-            }
-        }
     }
+    crate::contracts::validate_values(batch.events.iter().flat_map(|event| event.fields.values()))
+        .map_err(|_| AdviceError::Contract(Violation::Limit))?;
     Ok(())
 }

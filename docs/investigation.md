@@ -42,6 +42,16 @@ the evidence contract cannot infer that from a reused PID alone.
 
 ## Continuations and stopping
 
+For stateless native matches, prepare a `MatchAssessmentInput` once with
+`MatchAssessmentInput::prepare(&package, &batch, &observation)`. Admission checks
+the original batch binding and match, then retains an immutable event and cutoff.
+Use `input.assess(&package, &evidence)` and `decide_match` for continuations;
+they do not rerun Sigma. `restore(bytes, accepted_sha256)` restores an input from
+independently accepted custody. The host authenticates that custody; a digest
+alone does not prove a match. The existing `assess` and `decide` convenience APIs
+still admit their inputs on each call. SQL and checkpointed streaming keep their
+own verified inputs and identities, sharing the evidence assessment logic.
+
 1. The first assessment returns only checks whose subjects are known. The binary
    check waits for process proof.
 2. With usable process proof, it returns the exact hash request, retaining the

@@ -1,6 +1,7 @@
 use super::{AdviceError, Violation, admitted, contract::bounded_batch_values, require};
+use crate::contracts::codec::{digest, encode};
 use crate::{Batch, Mode, Receipt, contracts::is_sha256};
-use enrichr::{digest, encode, valid_text};
+use enrichr::valid_text;
 use std::collections::BTreeSet;
 
 /// An independently accepted native matching receipt. Admission checks its

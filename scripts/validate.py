@@ -205,7 +205,8 @@ def execute(args, run):
     elif args.profile == 'features':
         for label, flags in [('core', ['--no-default-features']),
                              ('authoring', ['--no-default-features', '--features', 'authoring']),
-                             ('sql', ['--no-default-features', '--features', 'sql']), ('default', [])]:
+                             ('sql', ['--no-default-features', '--features', 'sql']),
+                             ('publication', ['--no-default-features', '--features', 'publication']), ('default', [])]:
             run.command(label + '-tests', cargo + ['test'] + locked + flags)
             run.command(label + '-clippy', cargo + ['clippy'] + locked + flags + ['--all-targets', '--no-deps', '--', '-D', 'warnings'])
         run.command('guest', cargo + ['check', '--offline', '--locked', '--manifest-path', ROOT / 'spec-guest/Cargo.toml'])

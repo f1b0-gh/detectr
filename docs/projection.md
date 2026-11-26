@@ -2,12 +2,13 @@
 
 `detectr project PLAN INPUT ACCEPTED_SHA256 EVALUATED_AT` converts a bounded,
 verified slice of Normalizr output into a Detectr batch and a projection receipt.
-The batch can feed ordinary Sigma matching, direct IOC alerts or ordered streaming
-steps. Pipelinr chooses those tasks and handles errors and retries.
+The batch can feed ordinary Sigma matching or ordered streaming steps. Direct IOC
+alerts use the version-1 batch. Pipelinr chooses those tasks and handles errors
+and retries.
 
-Normalizr's `normalizr.windows-zeek/3` output contains nested fields and UTC
-nanosecond timestamps. Detectr batches use literal field names and whole seconds.
-A projection plan makes the conversion explicit:
+Normalizr's `normalizr.windows-zeek/3` output contains nested fields and nanosecond
+timestamps. Detectr batches use literal field names. A projection plan identifies
+the time unit and maps the source fields.
 
 ```json
 {
@@ -36,22 +37,32 @@ value assumptions against normalized samples. Detectr does not rewrite paths.
 
 ## Timestamp policy
 
+`detectr.projection-plan/1` produces `detectr.batch/1` and
+`detectr.projection-receipt/1` with Unix seconds in `at` and `evaluated_at`.
+
 - `exact_seconds` accepts only whole-second timestamps.
 - `floor_seconds` explicitly floors fractional timestamps and counts affected
   events in `rounded_events`.
 
-Both require canonical UTC timestamps with nine fractional digits, for example
-`1970-01-01T00:00:10.123456789Z`, within nonnegative signed nanosecond range.
-Invalid dates, leap seconds and timestamps after `EVALUATED_AT` are refused.
-That cutoff is an exact Unix-second instant: flooring cannot move a future event
-before it. The original value is retained as `detectr.timestamp_ns`; event identity
-is retained in both `Event.id` and `detectr.occurrence_id` as `object_id:ordinal`.
+`detectr.projection-plan/2` selects `preserve_nanos` and produces
+`detectr.batch/2` and `detectr.projection-receipt/2`. The CLI argument
+`EVALUATED_AT`, batch `at` and batch/receipt `evaluated_at` are integer Unix
+nanoseconds. An event exactly at the cutoff is admitted. `rounded_events` is
+zero because the projection carries the exact instant.
+
+Both versions require canonical timestamps with nine fractional digits and `Z`
+for UTC or an explicit nonzero offset, within nonnegative signed 64-bit nanosecond
+range. Invalid dates, leap seconds and timestamps after `EVALUATED_AT` are refused.
+For version 1, the cutoff is the start of the specified Unix second and is checked
+against the original time before any flooring. Both versions retain the source
+instant as `detectr.timestamp_ns` and the identity as `object_id:ordinal` in
+`Event.id` and `detectr.occurrence_id`.
 
 Second-based detection can differ at correlation, applicability or expiry
-boundaries from nanosecond-based detection. Select and qualify the policy for the
-rules and feed. Retaining the exact timestamp does not change the downstream
-engine's second-based comparisons. Source order is preserved; streaming may
-reject that order if it violates its `(time, id)` order or watermark contract.
+boundaries from nanosecond-based detection. Native matching accepts version-2
+batches only when their event times and cutoff convert exactly to seconds. Native
+streaming also requires an exact whole-second watermark. Source order is
+preserved. Streaming checks its `(time, id)` order and watermark contract, so
 Pipelinr must choose the appropriate routing, ordering and late-event policy.
 
 ## Preparing an accepted slice
@@ -121,3 +132,14 @@ owned temporary build directory. This is a replay qualification of the component
 handoff. It does not re-run Normalizr, read Parquet, authenticate a live source,
 commit a checkpoint through Pipelinr or establish detection accuracy on real
 incidents. The host still owns the verification and acceptance steps above.
+
+## Source adapters
+
+`ProjectionPlan::schema()` exposes the admitted `NormalizedSchema` adapter. The
+current adapter is `WindowsZeekV3` (`normalizr.windows-zeek/3`); it owns payload
+shape and canonical timestamp checks. Plans and retained input must agree on
+both adapter and exact schema digest. A new producer schema requires a qualified
+adapter, not merely a new string or digest. Detection field bindings remain
+package-specific; table layout and partition choices belong to the separately
+selectable `publication` feature. Raw publication remains available through that
+feature and does not pretend to supply normalized detection fields.

@@ -3,8 +3,8 @@ use super::source::{Sources, relative};
 use super::{
     BuildError, DOCUMENT_LIMIT, MANIFEST, RULE_LIMIT, TOTAL_LIMIT, contract, encoded, invalid, utf8,
 };
+use crate::contracts::codec::digest;
 use crate::{AnalystGuide, Check, DecisionPolicy, Package};
-use enrichr::digest;
 use serde::Deserialize;
 use serde_json::json;
 use std::{borrow::Cow, collections::BTreeMap, io::Write};

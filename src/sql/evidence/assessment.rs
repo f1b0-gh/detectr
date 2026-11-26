@@ -1,11 +1,12 @@
 use super::{Contributions, SqlEvidenceResult};
+use crate::contracts::codec::{decode, digest, encode};
 use crate::{
     Error, Mode, MultiAssessment, Package, RetainedSqlEvents, Violation,
     assessment::{MultiScope, ScopedEvent, assess_many},
     matching::valid_fields,
     sql::assessment::{RetainedEvent, evidence_time, valid_pin},
 };
-use enrichr::{Resolution, decode, digest, encode, valid_text};
+use enrichr::{Resolution, valid_text};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -240,7 +241,10 @@ impl SqlCorrelationAssessmentInput {
         let from = scope["emit_from_micros"]
             .as_i64()
             .ok_or(Error::Contract(Violation::Evidence))?;
-        if obs.scan_from_micros > from || from >= to || doc.events.len() > 256 {
+        if obs.scan_from_micros > from
+            || from >= to
+            || doc.events.len() > crate::limits::RETAINED_SQL_EVENTS
+        {
             return Err(Error::Contract(Violation::Event));
         }
         evidence_time(
@@ -287,7 +291,7 @@ fn event_keys(manifest: &Contributions) -> Result<BTreeMap<&str, i64>, Error> {
         }
         previous = Some(key);
     }
-    if keys.len() > 256 {
+    if keys.len() > crate::limits::RETAINED_SQL_EVENTS {
         return Err(Error::Contract(Violation::Limit));
     }
     Ok(keys)

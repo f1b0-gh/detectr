@@ -95,6 +95,26 @@ fn fixture() -> Result<(Package, Batch, DecisionPolicy), Error> {
 }
 
 #[test]
+fn admitted_match_decision_preserves_original_binding_and_evidence() -> Result<(), Error> {
+    let (p, b, policy) = fixture()?;
+    let matches = evaluate(&p, &b)?;
+    let input = detectr::MatchAssessmentInput::prepare(&p, &b, &matches.matches[0])?;
+    let sources = retained(&snapshots())?;
+    assert_eq!(
+        encode(&decide(&p, &b, &matches.matches[0], &policy, &sources)?)?,
+        encode(&detectr::decide_match(&p, &input, &policy, &sources)?)?
+    );
+    let document: Value = decode(&encode(&detectr::decide_match(
+        &p, &input, &policy, &sources,
+    )?)?)?;
+    assert_eq!(
+        document["input_sha256"],
+        digest(&encode(&(&b, &matches.matches[0]))?)
+    );
+    Ok(())
+}
+
+#[test]
 fn reviewed_diagnostic_requires_four_cited_scoped_obligations() -> Result<(), Error> {
     let (p, b, policy) = fixture()?;
     let matches = evaluate(&p, &b)?;

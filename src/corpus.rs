@@ -15,10 +15,9 @@ impl CorpusSelection {
     /// Exact role-level dependency pin, independent of a composite evaluation.
     pub fn pin(&self) -> Result<String, Error> {
         self.validate()?;
-        Ok(enrichr::digest(&enrichr::encode(&(
-            "detectr.corpus-selection/1",
-            self,
-        ))?))
+        Ok(crate::contracts::codec::digest(
+            &crate::contracts::codec::encode(&("detectr.corpus-selection/1", self))?,
+        ))
     }
 
     pub(crate) fn validate(&self) -> Result<(), Error> {

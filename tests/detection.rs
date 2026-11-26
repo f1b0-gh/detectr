@@ -24,6 +24,71 @@ fn fixture() -> Result<(Package, Batch), Error> {
 }
 
 #[test]
+fn admitted_match_reassesses_without_mutable_batch_and_restores_exactly() -> Result<(), Error> {
+    let (package, mut batch) = fixture()?;
+    let receipt = evaluate(&package, &batch)?;
+    let expected = assess(&package, &batch, &receipt.matches[0], &[])?;
+    let input = detectr::MatchAssessmentInput::prepare(&package, &batch, &receipt.matches[0])?;
+    batch.events.clear();
+    let bytes = encode(&input)?;
+    let restored = detectr::MatchAssessmentInput::restore(&bytes, &enrichr::digest(&bytes))?;
+    assert_eq!(
+        encode(&restored.assess(&package, &[])?)?,
+        encode(&expected)?
+    );
+    assert!(detectr::MatchAssessmentInput::restore(&bytes, &"0".repeat(64)).is_err());
+    let mut inconsistent: Value = decode(&bytes)?;
+    inconsistent["event"]["id"] = json!("substituted");
+    let bad = encode(&inconsistent)?;
+    assert!(detectr::MatchAssessmentInput::restore(&bad, &enrichr::digest(&bad)).is_err());
+    let mut altered = package_json();
+    altered["revision"] = json!("other");
+    assert!(
+        restored
+            .assess(&Package::admit(&encode(&altered)?)?, &[])
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn admitted_match_rejects_unmatched_or_substituted_occurrence() -> Result<(), Error> {
+    let (package, batch) = fixture()?;
+    let mut observation = evaluate(&package, &batch)?.matches.remove(0);
+    observation.event_id = "event-2".into();
+    assert!(detectr::MatchAssessmentInput::prepare(&package, &batch, &observation).is_err());
+    observation.event_id = "event-1".into();
+    observation.batch_sha256 = "0".repeat(64);
+    assert!(detectr::MatchAssessmentInput::prepare(&package, &batch, &observation).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_full_batch_can_retain_a_small_matching_occurrence() -> Result<(), Error> {
+    let (package, mut batch) = fixture()?;
+    for index in 0..7 {
+        batch.events[1]
+            .fields
+            .insert(format!("padding-{index}"), json!("x".repeat(262_100)));
+    }
+    batch.events[1]
+        .fields
+        .insert("last-padding".into(), json!(""));
+    let remaining = detectr::limits::ARTIFACT_BYTES - 1 - encode(&batch)?.len();
+    batch.events[1]
+        .fields
+        .insert("last-padding".into(), json!("x".repeat(remaining)));
+    assert_eq!(encode(&batch)?.len(), detectr::limits::ARTIFACT_BYTES - 1);
+    let receipt = evaluate(&package, &batch)?;
+    let input = detectr::MatchAssessmentInput::prepare(&package, &batch, &receipt.matches[0])?;
+    assert_eq!(input.assess(&package, &[])?.status, Status::NeedsEvidence);
+    let bytes = encode(&input)?;
+    assert!(bytes.len() < 4096);
+    detectr::MatchAssessmentInput::restore(&bytes, &enrichr::digest(&bytes))?;
+    Ok(())
+}
+
+#[test]
 fn real_sigma_matches_and_retains_zero_match_accounting() -> Result<(), Error> {
     let (package, mut batch) = fixture()?;
     let receipt = evaluate(&package, &batch)?;
