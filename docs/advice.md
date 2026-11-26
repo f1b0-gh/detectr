@@ -1,5 +1,11 @@
 # Optional process advice
 
+Here, **Kumo** means the pretrained **Kumo Tabular** model exposed by NVIDIA's
+[Structured Data Models library](https://github.com/NVIDIA/structured-data-models).
+It predicts class labels for table rows from labelled context examples. Detectr
+uses that numerical interface for optional triage advice; it does not run a
+conversational agent or use the model as a source of verified facts.
+
 Detectr can prepare a small Kumo Tabular classification request from finite
 Sigma matches and validate its response. Ordinary `match`, `stream`, SQL and
 guarded decisions never invoke a model. Advice cannot construct a
@@ -158,6 +164,12 @@ unavailability policy and custody.
 
 ## Qualified native and WASI execution
 
+Native preparation/validation is supported without WASI. WASI is an optional
+isolation and portability choice for those Rust functions, not a requirement
+for Kumo inference. The current preparation command also evaluates Sigma, so
+building the complete CLI as a component includes RSigma. A separate triage
+boundary consuming existing findings has not yet been implemented.
+
 The existing CLI also runs as a **WASIp2 command component** when built with
 `--no-default-features --target wasm32-wasip2`. Its preparation, wire projection,
 response validation and unavailable outcomes use the same Rust code as native
@@ -190,11 +202,13 @@ verified to fail without a successful receipt. The host must handle those proces
 failures through its ordinary task error and budget policy. Successful zero-match
 requests still return `no_candidates` without model dispatch.
 
-WASIp3 compilation is currently blocked by `psm 0.1.32`, reached through RSigma's
-stack handling: its Wasm object expects a global stack pointer, incompatible with
+With the maintained dependency pin, WASIp3 compilation is blocked by `psm 0.1.32`,
+reached through RSigma's stack handling: its Wasm object expects a global stack pointer, incompatible with
 the [WASIp3 stack ABI](https://doc.rust-lang.org/rustc/platform-support/wasm32-wasip3.html).
-No dependency patch or weaker isolation was introduced. This WASIp2 CLI test does
-not qualify an advice-specific lo-spec guest or Pipelinr's production component ABI.
+An isolated parser patch enabled actual WASIp3 CLI execution, but it has not been
+adopted into this dependency pin. That experiment is not an inference requirement.
+The CLI qualifications do not establish an advice-specific lo-spec guest or
+Pipelinr's production component ABI.
 
 These checks establish execution and contract behavior, not detection accuracy,
 calibrated maliciousness scores or a CPU/GPU performance comparison. Small and
