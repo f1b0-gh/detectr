@@ -1,10 +1,3 @@
----
-type: reference
-title: Detectr
-description: Native detection, evidence-backed assessment and optional sandboxed triage.
-status: stable
----
-
 # Detectr
 
 Detectr is a finite Rust worker for **detection and evidence-backed assessment**.
