@@ -25,6 +25,11 @@ python3 adapters/kumo/worker.py \
   < wire.json > response.json
 ```
 
+Inference estimator settings come from the prepared request, now selectable in
+Detectr’s [v2 advice configuration](../../examples/advice/config.json). The
+worker does not override them with deployment settings; the existing 1–32
+estimator bound still applies. See [advice preparation](../../docs/advice.md).
+
 Use a trusted, independently retained SHA for the exact manifest bytes. The
 worker checks its closed schema before loading assets. The manifest fields are:
 

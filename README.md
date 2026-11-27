@@ -82,3 +82,6 @@ The default build also enables `authoring`, `sql` and `publication`. Results are
 errors return a nonzero exit code. Successful zero-match results remain distinct
 from failures and source completeness. Designs and execution evidence stay in
 ignored `local/`; `docs/` describes implemented behavior.
+
+For file-driven Kumo settings and a generated, deliberately skewed GUIDE-shaped
+request-preparation sample, see [the GUIDE example](examples/guide/README.md).

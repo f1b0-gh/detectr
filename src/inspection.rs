@@ -11,7 +11,7 @@ pub fn capabilities() -> Value {
         "native_time_precision":"exact_seconds; nanosecond input retained until checked conversion",
         "task_limits":{"default_max_events":crate::limits::BATCH_EVENTS,"default_max_matches":crate::limits::MATCHES,"max_events":crate::limits::MAX_TASK_EVENTS,"max_matches":crate::limits::MAX_TASK_MATCHES,"selection":"host_supplied_per_task"},
         "operator_support":"native package admission; SQL source preparation checks backend operator support",
-        "advice":{"config":"detectr.advice-config/1","preparation":"detectr.advice-preparation/1","wire":"detectr.advice-wire/2","response":"detectr.advice-response/2","retained_matches":true,"recipe":"process_summary_v1","network_execution":false,"authorization":"host_and_gnap_rs","max_context_rows":crate::advice::MAX_CONTEXT_ROWS,"max_query_rows":crate::advice::MAX_QUERY_ROWS,"max_response_bytes":crate::advice::MAX_RESPONSE_BYTES},
+        "advice":{"config":"detectr.advice-config/1","config_versions":["detectr.advice-config/1","detectr.advice-config/2"],"preparation":"detectr.advice-preparation/1","wire":"detectr.advice-wire/2","response":"detectr.advice-response/2","retained_matches":true,"recipe":"process_summary_v1","network_execution":false,"authorization":"host_and_gnap_rs","max_context_rows":crate::advice::MAX_CONTEXT_ROWS,"max_query_rows":crate::advice::MAX_QUERY_ROWS,"max_response_bytes":crate::advice::MAX_RESPONSE_BYTES},
         "orchestration":"host_owned"})
 }
 pub fn inspect_package(bytes: &[u8]) -> Result<Value, Error> {

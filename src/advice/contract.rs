@@ -126,7 +126,7 @@ pub(super) struct RequestDocument {
     // All batch IDs, including non-matches, exclude current events from historical labels.
     batch_event_ids: Vec<String>,
     pub candidates: Vec<Candidate>,
-    num_estimators: u8,
+    pub(super) num_estimators: u8,
 }
 /// Immutable request. Restore only using an independently retained accepted pin.
 #[derive(Debug, Serialize)]

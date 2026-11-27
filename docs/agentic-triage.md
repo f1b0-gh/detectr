@@ -22,7 +22,8 @@ policy and sandbox boundary, not a general autonomous investigation agent.
 ## Configuration
 
 This switch controls **agentic execution**, separately from the existing
-`detectr.advice-config/1` switch controlling numerical advice preparation:
+[advice configuration](advice.md) (`detectr.advice-config/1` or `/2`) controlling
+numerical advice preparation:
 
 ```json
 {"format":"detectr.triage-config/1","enabled":false}

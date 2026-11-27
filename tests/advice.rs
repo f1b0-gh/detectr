@@ -761,3 +761,6 @@ fn context_rejects_impossible_process_summaries() -> Result {
 
 #[path = "advice/dispatch.rs"]
 mod dispatch;
+
+#[path = "advice/config_file.rs"]
+mod config_file;

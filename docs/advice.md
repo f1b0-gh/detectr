@@ -56,26 +56,35 @@ image artifacts, as described in the worker guide.
 
 ## Inputs and commands
 
-Pipelinr supplies an explicit per-task choice through the closed configuration:
+Pipelinr supplies explicit per-task settings through an accepted configuration.
+The maintained [example configuration](../examples/advice/config.json) uses:
 
 ```json
-{"format":"detectr.advice-config/1","enabled":false}
+{"format":"detectr.advice-config/2","enabled":true,"num_estimators":4}
 ```
 
-`enabled` is a required boolean. Wrong versions, unknown/duplicate fields,
-invalid digests and oversized artifacts are rejected. There is no Kumo Cargo
-feature or mutable global toggle. Ordinary detection never invokes inference.
+Both fields are required. `num_estimators` is an integer from 1 through 32, even
+when disabled. Four is the sample setting, not an implicit parser default.
+Unknown/duplicate fields, null values, unsupported versions, invalid digests and
+oversized artifacts are rejected. There is no Kumo Cargo feature or mutable
+global toggle. Ordinary detection never invokes inference.
 
 ```text
+# Disabled configuration requires no model inputs:
 detectr advice-prepare --config CONFIG CONFIG_SHA
-# When enabled, supply the normal preparation inputs:
-detectr advice-prepare --config CONFIG CONFIG_SHA PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA ESTIMATORS
+# When enabled, v2 takes the normal inputs without a positional estimator:
+detectr advice-prepare --config CONFIG CONFIG_SHA PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA
 ```
+
+The original `{"format":"detectr.advice-config/1","enabled":false}` shape
+remains supported. Enabled v1 preparation requires the original final
+`ESTIMATORS` positional argument. V2 rejects that extra argument, including
+when it agrees with the file, so there is no override precedence to guess.
 
 | Configuration | Preparation behavior |
 | --- | --- |
-| `enabled: false` | Returns `disabled` with `request: null`; no matching or model-input reads. The seven model arguments may be omitted or supplied without being read. |
-| `enabled: true` | Requires the seven model arguments and runs normal preparation; failure remains an error, never a silent disabled result. |
+| `enabled: false` | Returns `disabled` with `request: null`; no matching or model-input reads. Model arguments may be omitted or supplied in that version's complete shape without being read. |
+| `enabled: true` | Requires six model arguments for v2, seven for v1; runs normal preparation. Failure remains an error, never a silent disabled result. |
 
 Configured commands return a bounded `detectr.advice-preparation/1` envelope with
 `config_sha256`, `outcome` (`disabled` or `prepared`) and `request`. The host
@@ -83,14 +92,20 @@ retains this envelope, then stores the nested prepared request and accepts the
 digest of its exact stored bytes for `advice-wire`/`advice-check`. Empty matches
 still yield `no_candidates` from `advice-wire`; no inference is needed.
 The Rust API provides `AdviceConfig::admit`, lazy `AdviceConfig::prepare` and
-`AdvicePreparation::request` for the same workflow.
+`AdvicePreparation::request` for the same workflow. `AdviceConfig::num_estimators`
+returns `Some(value)` for v2 and `None` for v1. Pass the admitted v2 value to
+request preparation: `prepare` rejects a callback result carrying a different
+estimator count. V1 retains caller-selected estimators. Configured requests keep
+the selected count in their retained bytes and outgoing model payload; changing
+it changes request identity.
 
 For existing findings, use the native receipt path:
 
 ```text
-detectr advice-prepare-receipt --config CONFIG CONFIG_SHA PROFILE PROFILE_SHA RECEIPT RECEIPT_SHA BATCH CONTEXT CONTEXT_SHA ESTIMATORS
+detectr advice-prepare-receipt --config CONFIG CONFIG_SHA PROFILE PROFILE_SHA RECEIPT RECEIPT_SHA BATCH CONTEXT CONTEXT_SHA
 ```
 
+The shown receipt command uses v2; append `ESTIMATORS` for v1.
 A disabled receipt preparation accepts just `--config CONFIG CONFIG_SHA` or the
 complete argument list and reads none of the model/detection inputs. Enabled
 preparation verifies the accepted receipt pin, batch digest and event count,
@@ -275,3 +290,18 @@ work. It never dismisses findings or directly executes a tool.
 
 The triage guest excludes RSigma, and PyTorch is not inside Wasm. Scheduling,
 authorized model dispatch and replay acceptance remain host responsibilities.
+
+## Experiment settings and skewed cohorts
+
+The [GUIDE preparation sample](../examples/guide/README.md) references the same
+v2 inference configuration from a separate experiment file. It records context
+selection, query batching, finite preparation budgets and exact effective-input
+hashes. Deployment device/weights/software/threads remain in the existing
+[Kumo deployment manifest](../adapters/kumo/README.md).
+
+The sample prepares generic experimental GUIDE payloads, not process-summary
+wire requests. Its supplied-prediction evaluator reports class proportions,
+per-class precision/recall/F1, macro-F1 and balanced accuracy alongside accuracy.
+A majority-class predictor can have high accuracy while missing every minority
+class; missing class support remains explicit. These metrics do not establish
+production attack prevalence, calibration or GUIDE inference qualification.

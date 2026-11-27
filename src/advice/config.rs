@@ -2,16 +2,19 @@ use super::{AdviceError, AdviceRequest, Violation, admitted, require};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ConfigDocument {
-    format: String,
-    enabled: bool,
+#[serde(tag = "format", deny_unknown_fields)]
+enum ConfigDocument {
+    #[serde(rename = "detectr.advice-config/1")]
+    Legacy { enabled: bool },
+    #[serde(rename = "detectr.advice-config/2")]
+    Inference { enabled: bool, num_estimators: u8 },
 }
 
-/// Accepted per-task activation choice. This is not authorization to call a model.
+/// Accepted per-task activation and estimator settings, not model-call authority.
 #[derive(Debug)]
 pub struct AdviceConfig {
     enabled: bool,
+    num_estimators: Option<u8>,
     pin: String,
 }
 
@@ -34,11 +37,26 @@ enum PreparationOutcome {
 impl AdviceConfig {
     pub fn admit(bytes: &[u8], accepted_sha256: &str) -> Result<Self, AdviceError> {
         let doc: ConfigDocument = admitted(bytes, accepted_sha256)?;
-        require(doc.format == "detectr.advice-config/1", Violation::Config)?;
+        let (enabled, num_estimators) = match doc {
+            ConfigDocument::Legacy { enabled } => (enabled, None),
+            ConfigDocument::Inference {
+                enabled,
+                num_estimators,
+            } => {
+                require((1..=32).contains(&num_estimators), Violation::Config)?;
+                (enabled, Some(num_estimators))
+            }
+        };
         Ok(Self {
-            enabled: doc.enabled,
+            enabled,
+            num_estimators,
             pin: accepted_sha256.to_owned(),
         })
+    }
+
+    /// File-selected estimator count; legacy v1 leaves the choice to the caller.
+    pub fn num_estimators(&self) -> Option<u8> {
+        self.num_estimators
     }
 
     /// Disabled preparation never calls the supplied loader/evaluator.
@@ -48,7 +66,13 @@ impl AdviceConfig {
         prepare: impl FnOnce() -> Result<AdviceRequest, AdviceError>,
     ) -> Result<AdvicePreparation, AdviceError> {
         let outcome = if self.enabled {
-            PreparationOutcome::Prepared(Box::new(prepare()?))
+            let request = prepare()?;
+            require(
+                self.num_estimators
+                    .is_none_or(|n| n == request.document.num_estimators),
+                Violation::Config,
+            )?;
+            PreparationOutcome::Prepared(Box::new(request))
         } else {
             PreparationOutcome::Disabled(())
         };

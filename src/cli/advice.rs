@@ -17,31 +17,45 @@ pub(super) fn run(args: &[String]) -> Result<bool, CliError> {
         let [_, flag, config, config_pin, rest @ ..] = args else {
             return Err(Error::Contract(Violation::Arguments).into());
         };
-        if flag != "--config"
-            || (!rest.is_empty() && rest.len() != if from_receipt { 8 } else { 7 })
-        {
+        if flag != "--config" {
             return Err(Error::Contract(Violation::Arguments).into());
         }
         let config = AdviceConfig::admit(&read(Path::new(config))?, config_pin)?;
+        let expected =
+            if from_receipt { 8 } else { 7 } - usize::from(config.num_estimators().is_some());
+        if !rest.is_empty() && rest.len() != expected {
+            return Err(Error::Contract(Violation::Arguments).into());
+        }
         let result = config.prepare(|| {
             let [profile, profile_pin, rest @ ..] = rest else {
                 return Err(Error::Contract(Violation::Arguments).into());
             };
             let profile = ModelProfile::admit(&read(Path::new(profile))?, profile_pin)?;
-            let (input, receipt_pin, batch, context, context_pin, estimators) =
-                match (from_receipt, rest) {
-                    (false, [input, batch, context, context_pin, estimators]) => {
-                        (input, None, batch, context, context_pin, estimators)
-                    }
-                    (true, [input, pin, batch, context, context_pin, estimators]) => {
-                        (input, Some(pin), batch, context, context_pin, estimators)
-                    }
-                    _ => return Err(Error::Contract(Violation::Arguments).into()),
-                };
+            let (rest, positional_estimators) = if config.num_estimators().is_some() {
+                (rest, None)
+            } else {
+                let (estimators, rest) = rest
+                    .split_last()
+                    .ok_or(Error::Contract(Violation::Arguments))?;
+                (rest, Some(estimators))
+            };
+            let (input, receipt_pin, batch, context, context_pin) = match (from_receipt, rest) {
+                (false, [input, batch, context, context_pin]) => {
+                    (input, None, batch, context, context_pin)
+                }
+                (true, [input, pin, batch, context, context_pin]) => {
+                    (input, Some(pin), batch, context, context_pin)
+                }
+                _ => return Err(Error::Contract(Violation::Arguments).into()),
+            };
             let batch: Batch = decode(&read(Path::new(batch))?)?;
-            let estimators = estimators
-                .parse::<u8>()
-                .map_err(|_| Error::Contract(Violation::Arguments))?;
+            let estimators = match (config.num_estimators(), positional_estimators) {
+                (Some(n), None) => n,
+                (None, Some(value)) => value
+                    .parse::<u8>()
+                    .map_err(|_| Error::Contract(Violation::Arguments))?,
+                _ => return Err(Error::Contract(Violation::Arguments).into()),
+            };
             let context = read(Path::new(context))?;
             match receipt_pin {
                 Some(pin) => AdviceRequest::prepare_from_receipt(
