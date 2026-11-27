@@ -129,6 +129,8 @@ pub struct StreamReceipt {
     pub watermark: u64,
     pub processed: usize,
     pub matches: Vec<StreamMatch>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub limits: crate::TaskLimits,
 }
 #[derive(Serialize)]
 pub struct StreamResult {
@@ -230,7 +232,7 @@ pub fn run_stream(
         let emitted = engine.process_with_detections(&reference, detections, at);
         snapshot::validate(package, config, &engine.export_state(), event.at)?;
         for (emission, result) in emitted.into_iter().enumerate() {
-            if matches.len() >= crate::limits::MATCHES {
+            if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
             }
             let rule_id = result
@@ -313,6 +315,7 @@ pub fn run_stream(
         watermark,
         processed: batch.events.len(),
         matches,
+        limits: batch.limits,
     };
     let result = StreamResult {
         receipt,

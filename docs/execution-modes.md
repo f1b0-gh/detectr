@@ -54,3 +54,33 @@ route does not require its package or source to be installed. Complementary rout
 have different scopes; a shadow names its primary, uses the other engine and has
 no alert destination. Configuration admission and finite work planning belong to
 Pipelinr; Detectr continues to receive one finite, pinned execution request.
+
+## Per-task event and result budgets
+
+Pipelinr can select a larger or smaller finite budget for each execution. Omitted
+limits preserve the defaults: **256 events and 256 matches**. Both values must
+be integers from 1 through 4,096. They are independent: a batch can contain many
+events but permit only a smaller number of results. Exceeding either selected
+budget refuses the complete operation; no partial success receipt is returned.
+
+For `match`, include this optional field in the batch JSON. For `stream`, put it
+in `task.batch`:
+
+```json
+"limits": {"max_events": 512, "max_matches": 512}
+```
+
+The Rust equivalent is `batch.limits = TaskLimits::new(512, 512)?`. A caller
+constructing `Batch` directly supplies `TaskLimits::default()` for legacy behavior.
+Nondefault limits enter batch/task digests and appear in match and stream
+receipts. Stream receipt admission and retained assessment restoration use the
+retained limits. Default serialization omits the field, preserving existing
+canonical bytes. Hosts should pin accepted artifacts and retain the task choice;
+a digest does not authenticate its author or authorize execution.
+
+These parameters do not enlarge the 2 MiB artifact limit, JSON/field limits,
+package-owned streaming state, correlation evidence budgets or model/advice
+budgets. Larger counts can still fail those independent checks. Normalizr
+projection and publication keep their own input limits; this setting does not
+change upstream batching. `capabilities.task_limits` publishes the defaults and
+hard ceilings. Detectr implements no global switch or scheduling policy.

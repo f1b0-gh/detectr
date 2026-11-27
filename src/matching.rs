@@ -260,6 +260,8 @@ pub struct Batch {
     /// Uses the same time unit as the event timestamps.
     pub evaluated_at: u64,
     pub events: Vec<Event>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub limits: crate::TaskLimits,
 }
 impl Batch {
     /// Validate a legacy whole-second batch.
@@ -280,7 +282,7 @@ impl Batch {
         if !valid_text(&self.tenant) {
             return Err(Error::Contract(Violation::Batch));
         }
-        if self.events.len() > crate::limits::BATCH_EVENTS {
+        if self.events.len() > self.limits.max_events() {
             return Err(Error::Contract(Violation::Limit));
         }
         // Also constrain callers using the Rust API, not just the JSON boundary.
@@ -350,6 +352,7 @@ impl Batch {
             tenant: self.tenant.clone(),
             evaluated_at,
             events,
+            limits: self.limits,
         }))
     }
 }
@@ -378,6 +381,8 @@ pub struct Receipt {
     pub mode: Mode,
     pub processed: usize,
     pub matches: Vec<Observation>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub limits: crate::TaskLimits,
 }
 pub(crate) fn match_ids(package: &Package, event: &Event) -> Result<Vec<String>, Error> {
     let value = Value::Object(event.fields.clone());
@@ -399,7 +404,7 @@ pub fn evaluate(package: &Package, batch: &Batch) -> Result<Receipt, Error> {
     let mut matches = Vec::new();
     for event in &native.events {
         for rule_id in match_ids(package, event)? {
-            if matches.len() >= crate::limits::MATCHES {
+            if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
             }
             matches.push(Observation {
@@ -410,12 +415,17 @@ pub fn evaluate(package: &Package, batch: &Batch) -> Result<Receipt, Error> {
             });
         }
     }
-    Ok(Receipt {
+    let receipt = Receipt {
         format: "detectr.matches/1".into(),
         package_sha256: package.pin.clone(),
         batch_sha256,
         mode: package.mode,
         processed: batch.events.len(),
         matches,
-    })
+        limits: batch.limits,
+    };
+    // Raised count budgets must still produce an artifact the bounded consumer
+    // can admit. The Rust API has the same output boundary as the CLI.
+    decode::<serde::de::IgnoredAny>(&encode(&receipt)?)?;
+    Ok(receipt)
 }

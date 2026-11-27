@@ -62,6 +62,7 @@ fn task(
             tenant: "example".into(),
             evaluated_at: 30,
             events: events.to_vec(),
+            limits: detectr::TaskLimits::default(),
         },
     })
 }

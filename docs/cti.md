@@ -111,7 +111,10 @@ the replacement for a new batch. Detectr supplies no mutable global feed cache,
 daemon or refresh scheduler.
 
 The index uses bounded exact keys and prefix widths. One snapshot holds at most
-4,096 indicators, one package 16 bindings, and one batch 256 events. Results allow
+4,096 indicators and one package 16 bindings. Batches default to 256 events and
+256 alerts; the host may select [per-task limits](execution-modes.md#per-task-event-and-result-budgets).
+For IOC matching, `max_matches` bounds alerts, while the independent indicator
+contribution bound still applies. Nondefault limits are retained in the receipt. Results allow
 1,024 total indicator contributions, with a 2 MiB encoded limit. These bounds
 are not a measured throughput or total allocator-memory guarantee. Full remote
 databases belong behind Enrichr's scoped acquisition boundary.
