@@ -20,6 +20,8 @@ pub(super) struct EventProjection {
     pub(super) tenant: String,
     pub(super) dataset: String,
     pub(super) events: Vec<RetainedEvent>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub(super) limits: crate::TaskLimits,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,7 +52,7 @@ impl RetainedSqlEvents {
         if projection.format != "detectr.sql-events/1" {
             return Err(Error::Contract(Violation::Version));
         }
-        if projection.events.len() > crate::limits::RETAINED_SQL_EVENTS {
+        if projection.events.len() > projection.limits.max_events() {
             return Err(Error::Contract(Violation::Limit));
         }
         let mut ids = BTreeSet::new();
@@ -185,6 +187,9 @@ impl SqlResultBinding {
     ) -> Result<Vec<SqlAssessmentInput>, Error> {
         let receipt = self.decode(result, retained)?;
         let projection = &events.projection;
+        if projection.events.len() > self.descriptor().limits.max_events() {
+            return Err(Error::Contract(Violation::Limit));
+        }
         if projection.source_sha256 != receipt.source_sha256
             || projection.tenant != receipt.tenant
             || projection.dataset != receipt.dataset

@@ -94,13 +94,17 @@ IDs must be stable and unique within their declared dataset. A new package is a
 new policy revision and can produce different identities.
 
 Source manifests are bounded to 32 KiB and at most two source entries. Each
-decoder accepts at most 4,096 returned rows, emits at most 256 matches and bounds
+decoder accepts at most 4,096 returned rows, defaults to at most 256 matches and bounds
 serialized output to 2 MiB. Configure runner wire, batch, row and retained
 memory limits before dispatch as well; an output limit does not undo memory the
 host already admitted upstream. Grants and source authority are supplied by the
 host, not proven by digests or authorization labels. This checkout disables the
 runner's default TLS feature; qualified local HTTP execution does not establish
 HTTPS deployment support.
+
+The host can raise the match and retained-event budgets with the
+[per-task limits](execution-modes.md#per-task-event-and-result-budgets) contract.
+The 4,096 returned-row ceiling and byte bounds remain independent.
 
 ## Selecting a corpus inside a shared table
 
@@ -255,7 +259,7 @@ and `decide_sql` remain the detection-result API.
 
 Limits are 32 detections, eight correlations, eight group fields, and 86,400
 seconds per window or session gap. Duplicate IDs/names, duplicate group fields
-and custom engine attributes are refused. The same 4,096-row, 256-match and
+and custom engine attributes are refused. The same 4,096-row, default 256-match and
 2 MiB receipt limits apply. Successful zero-hit correlations retain completion.
 
 ## Targeted checks after a detection
@@ -298,7 +302,7 @@ including the window. Hashing a differently formatted source file is not equival
 
 Project fields needed by the package's checks; retaining every raw column is not
 required. Missing subject fields yield an explicit inconclusive assessment.
-Projection admission allows at most 256 unique events and 128 fields per event,
+Projection admission defaults to at most 256 unique events and allows 128 fields per event,
 within the 2 MiB input bound. Field names are literal, including dots. Each
 assessment input also passes the restoration parser's limits before it is
 returned: 100,000 JSON values, depth 32 and 262,144 bytes per string. Lineage

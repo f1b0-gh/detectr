@@ -4,6 +4,66 @@ use serde_json::{Value, json};
 const INPUT: &[u8] = include_bytes!("fixtures/sql-correlation/input.json");
 
 #[test]
+fn configured_correlation_contributors_restore_above_256() -> Result<(), Box<dyn std::error::Error>>
+{
+    // These local wire structs preserve the upstream manifest's field order.
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Scope {
+        tenant: String,
+        source: String,
+        logical_run: String,
+        occurrence: [u8; 32],
+    }
+    #[derive(serde::Serialize)]
+    struct Contribution {
+        detection: String,
+        event_id: String,
+        timestamp: i64,
+    }
+    #[derive(serde::Serialize)]
+    struct Manifest {
+        version: u8,
+        scope: Scope,
+        events: Vec<Contribution>,
+    }
+    let mut doc: Value = decode(INPUT)?;
+    let manifest = Manifest {
+        version: 1,
+        scope: decode(&encode(&doc["contributions"]["scope"])?)?,
+        events: (0..308)
+            .map(|i| Contribution {
+                detection: "selected".into(),
+                event_id: format!("event-{i:04}"),
+                timestamp: 1_123_456,
+            })
+            .collect(),
+    };
+    let bytes = encode(&manifest)?;
+    let pin = digest(&bytes);
+    let raw: Vec<u8> = (0..64)
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&pin[i..i + 2], 16))
+        .collect::<Result<_, _>>()?;
+    doc["contributions"] = decode(&bytes)?;
+    doc["events"] = json!((0..308).map(|i| json!({"id":format!("event-{i:04}"),"event_time_micros":1_123_456,"fields":{"E":"a"}})).collect::<Vec<_>>());
+    doc["observation"]["upstream"]["evidence"]["digest"] = json!(raw);
+    doc["observation"]["upstream"]["evidence"]["locator"] = json!(format!("inline-sha256:{pin}"));
+    doc["observation"]["upstream"]["evidence"]["bytes"] = json!(bytes.len());
+    doc["observation"]["upstream"]["evidence"]["kind"]["events"] = json!(308);
+    doc["observation"]["upstream"]["aggregate"]["value"] = json!(308);
+    let bytes = encode(&doc)?;
+    assert!(SqlCorrelationAssessmentInput::restore(&bytes, &digest(&bytes)).is_err());
+    doc["limits"] = json!({"max_events":512,"max_matches":512});
+    let bytes = encode(&doc)?;
+    let input = SqlCorrelationAssessmentInput::restore(&bytes, &digest(&bytes))?;
+    assert_eq!(decode::<Value>(&encode(&input)?)?["limits"], doc["limits"]);
+    doc["limits"]["max_events"] = json!(307);
+    let bytes = encode(&doc)?;
+    assert!(SqlCorrelationAssessmentInput::restore(&bytes, &digest(&bytes)).is_err());
+    Ok(())
+}
+
+#[test]
 fn actual_sql_contributions_restore_with_original_identity_and_times() -> Result<(), Error> {
     let input = SqlCorrelationAssessmentInput::restore(INPUT, &digest(INPUT))?;
     assert_eq!(input.observation().rule_id, "repeated");

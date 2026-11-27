@@ -155,3 +155,58 @@ fn larger_stream_receipts_and_assessments_restore_with_retained_limits() -> Resu
     assert!(RetainedStreamReceipt::admit(&bytes, &digest(&bytes)).is_err());
     Ok(())
 }
+
+#[cfg(feature = "sql")]
+#[test]
+fn sql_retained_events_obey_host_limits_and_preserve_identity_checks() -> Result<(), Error> {
+    let mut doc = json!({"format":"detectr.sql-events/1","source_sha256":"a".repeat(64),
+        "tenant":"acme","dataset":"events","events":(0..308).map(|i| json!({"id":format!("e-{i}"),
+            "event_time_micros":i,"fields":{}})).collect::<Vec<_>>()});
+    let bytes = encode(&doc)?;
+    assert!(detectr::RetainedSqlEvents::admit(&bytes, &digest(&bytes)).is_err());
+    doc["limits"] = json!({"max_events":512,"max_matches":512});
+    let bytes = encode(&doc)?;
+    detectr::RetainedSqlEvents::admit(&bytes, &digest(&bytes))?;
+    doc["events"][307]["id"] = json!("e-0");
+    let bytes = encode(&doc)?;
+    assert!(detectr::RetainedSqlEvents::admit(&bytes, &digest(&bytes)).is_err());
+    Ok(())
+}
+
+#[cfg(feature = "sql")]
+#[test]
+fn sql_task_limits_are_retained_before_dispatch_without_changing_query_scope() -> Result<(), Error>
+{
+    let package = Package::admit(&encode(
+        &json!({"format":"detectr.package/1","id":"limits-sql",
+        "revision":"1","mode":"sql","checks":[],"rules":"title: Selected\nid: selected\nlogsource: {product: network, category: connection}\ndetection: {sel: {E: a}, condition: sel}\n"}),
+    )?)?;
+    let source = json!({"version":1,"source":{"dataset":"events-v1","tenant":"acme",
+        "tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{
+        "database":"default","table":"fixture","version":{"kind":"sealed_hot","table_uuid":"00000000-0000-0000-0000-000000000001"},
+        "columns":{"tenant":"String","event_id":"String","ts":"DateTime64(6,'UTC')","E":"String"}}]},
+        "window":{"from":1000000,"to":2000000,"history":0,"scan_from":1000000,"as_of":1999999}});
+    let task = detectr::prepare_sql(&package, &source)?
+        .pop()
+        .ok_or(Error::Contract(detectr::Violation::Rules))?;
+    let query = task.query().sql().to_owned();
+    let limits = detectr::TaskLimits::new(512, 1024)?;
+    let task = task.with_limits(limits);
+    assert_eq!(task.limits(), limits);
+    assert_eq!(task.query().sql(), query);
+    let (_, binding) = task.authorize(
+        antalya_rs::Endpoint::parse("http://localhost:8123")?,
+        antalya_rs::AuthorizationContext {
+            receipt_id: "fixture-grant".into(),
+            expected_principal: "fixture".into(),
+        },
+        "fixture-run",
+    )?;
+    let descriptor: Value = decode(&encode(&binding.descriptor())?)?;
+    assert_eq!(
+        descriptor["limits"],
+        json!({"max_events":512,"max_matches":1024})
+    );
+    assert_eq!(descriptor["source_sha256"], digest(&encode(&source)?));
+    Ok(())
+}

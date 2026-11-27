@@ -58,6 +58,14 @@ pub fn prepare_sql_evidence(
     })
 }
 impl SqlEvidenceTask {
+    /// Select worker budgets before authorizing this evidence-producing query.
+    pub fn with_limits(mut self, limits: crate::TaskLimits) -> Self {
+        self.task = self.task.with_limits(limits);
+        self
+    }
+    pub fn limits(&self) -> crate::TaskLimits {
+        self.task.limits()
+    }
     pub fn query(&self) -> &PreparedSelect {
         self.task.query()
     }

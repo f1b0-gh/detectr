@@ -90,9 +90,12 @@ dismissal. An accepted digest alone does not authenticate a provider or review.
 
 ## Bounds and validation
 
-Output keeps the existing 4,096-row and 256-match limits. The upstream scan admits
+Output keeps the 4,096-row ceiling and defaults to 256 matches. The upstream scan admits
 at most 4,096 contributions per occurrence. This assessment bridge accepts at most
-256 distinct projected events and 256 unique requests/replies per occurrence.
+256 distinct projected events by default and 256 unique requests/replies per occurrence.
+The host can raise event and match counts with [per-task limits](execution-modes.md#per-task-event-and-result-budgets);
+correlation assessment inputs retain the selected event budget for restoration.
+This does not enlarge the separate contribution or evidence-request bounds.
 All encoded bundles and aggregate prepared input sets are bounded to 2 MiB and
 the shared JSON parser limits. Exceeding a bound refuses the whole operation.
 

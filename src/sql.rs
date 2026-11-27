@@ -287,6 +287,7 @@ fn source_context(
         window: manifest["window"].clone(),
         from: window.from_micros(),
         to: window.to_micros(),
+        limits: crate::TaskLimits::default(),
     };
     Ok((source, window, context))
 }

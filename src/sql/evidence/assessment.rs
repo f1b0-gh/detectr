@@ -36,6 +36,8 @@ struct Document {
     evaluated_at: u64,
     contributions: Contributions,
     events: Vec<RetainedEvent>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    limits: crate::TaskLimits,
 }
 /// Resume only from independently accepted custody. Digests do not authenticate
 /// source-field provenance, the deployment compiler, or the upstream producer.
@@ -53,6 +55,9 @@ impl SqlEvidenceResult {
     ) -> Result<Vec<SqlCorrelationAssessmentInput>, Error> {
         let r = &self.receipt;
         let projection = &events.projection;
+        if projection.events.len() > r.limits.max_events() {
+            return Err(Error::Contract(Violation::Limit));
+        }
         if r.package_sha256 != package.pin()
             || r.source_sha256 != projection.source_sha256
             || r.tenant != projection.tenant
@@ -73,7 +78,7 @@ impl SqlEvidenceResult {
             if hit.id != occurrence.matched_id {
                 return Err(Error::Contract(Violation::Evidence));
             }
-            let keys = event_keys(&occurrence.contributions)?;
+            let keys = event_keys(&occurrence.contributions, r.limits)?;
             let mut selected = Vec::new();
             for (id, time) in keys {
                 let event = projection
@@ -108,6 +113,7 @@ impl SqlEvidenceResult {
                     evaluated_at,
                     contributions: occurrence.contributions.clone(),
                     events: selected,
+                    limits: r.limits,
                 },
             };
             input.validate()?;
@@ -241,10 +247,7 @@ impl SqlCorrelationAssessmentInput {
         let from = scope["emit_from_micros"]
             .as_i64()
             .ok_or(Error::Contract(Violation::Evidence))?;
-        if obs.scan_from_micros > from
-            || from >= to
-            || doc.events.len() > crate::limits::RETAINED_SQL_EVENTS
-        {
+        if obs.scan_from_micros > from || from >= to || doc.events.len() > doc.limits.max_events() {
             return Err(Error::Contract(Violation::Event));
         }
         evidence_time(
@@ -252,7 +255,7 @@ impl SqlCorrelationAssessmentInput {
             doc.evaluated_at,
         )?;
         evidence_time(obs.event_time_micros, doc.evaluated_at)?;
-        let keys = event_keys(manifest)?;
+        let keys = event_keys(manifest, doc.limits)?;
         let mut ids = BTreeSet::new();
         if keys.len() != doc.events.len() {
             return Err(Error::Contract(Violation::Event));
@@ -272,7 +275,10 @@ impl SqlCorrelationAssessmentInput {
         Ok(())
     }
 }
-fn event_keys(manifest: &Contributions) -> Result<BTreeMap<&str, i64>, Error> {
+fn event_keys(
+    manifest: &Contributions,
+    limits: crate::TaskLimits,
+) -> Result<BTreeMap<&str, i64>, Error> {
     if manifest.events.is_empty() || manifest.events.len() > 4096 {
         return Err(Error::Contract(Violation::Limit));
     }
@@ -291,7 +297,7 @@ fn event_keys(manifest: &Contributions) -> Result<BTreeMap<&str, i64>, Error> {
         }
         previous = Some(key);
     }
-    if keys.len() > crate::limits::RETAINED_SQL_EVENTS {
+    if keys.len() > limits.max_events() {
         return Err(Error::Contract(Violation::Limit));
     }
     Ok(keys)
