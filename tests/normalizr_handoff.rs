@@ -247,6 +247,7 @@ fn projected_network_profiles_share_an_explicit_streaming_correlation() -> TestR
             tenant: "fixture".into(),
             evaluated_at: BASE + 30,
             events: vec![],
+            limits: detectr::TaskLimits::default(),
         },
     };
     assert!(

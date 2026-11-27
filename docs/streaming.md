@@ -106,7 +106,9 @@ Optional `stream` settings default to:
 `max_groups` accepts 1–256 and `max_entries` accepts 1–4,096. The group
 bound covers retained rule/group pairs; the entry bound applies independently
 to all window entries and all matching references. There are at most 32 detections,
-eight correlations, eight group fields, 256 input events and 256 emitted matches per step. Windows and
+eight correlations and eight group fields. Each step defaults to 256 input events
+and 256 emitted matches; the host can select [per-task limits](execution-modes.md#per-task-event-and-result-budgets)
+up to 4,096 each. Windows and
 suppression are bounded to 86,400 seconds. Encoded tasks/results/checkpoints also
 use the shared 2 MiB and JSON parser limits. A breach refuses the entire step;
 the original checkpoint remains usable. State is never silently truncated.

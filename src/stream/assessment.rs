@@ -32,8 +32,8 @@ impl RetainedStreamReceipt {
             || (receipt.from_offset > 0 && receipt.predecessor_sha256.is_none())
             || !valid_text(&receipt.tenant)
             || !valid_text(&receipt.stream_id)
-            || receipt.processed > crate::limits::BATCH_EVENTS
-            || receipt.matches.len() > crate::limits::MATCHES
+            || receipt.processed > receipt.limits.max_events()
+            || receipt.matches.len() > receipt.limits.max_matches()
             || receipt.to_offset.checked_sub(receipt.from_offset) != Some(receipt.processed as u64)
             || receipt.watermark > MAX_TIME
             || receipt.watermark > receipt.evaluated_at
@@ -44,7 +44,7 @@ impl RetainedStreamReceipt {
         let mut identities = BTreeSet::new();
         let mut emissions = BTreeSet::new();
         for hit in &receipt.matches {
-            validate_match(hit, receipt.watermark)?;
+            validate_match(hit, receipt.watermark, receipt.limits)?;
             if !identities.insert(&hit.id)
                 || !emissions.insert((&hit.trigger_event_id, hit.emission))
             {
@@ -103,6 +103,7 @@ impl RetainedStreamReceipt {
                     },
                     evaluated_at: receipt.evaluated_at,
                     events,
+                    limits: receipt.limits,
                 },
             };
             input.validate()?;
@@ -170,6 +171,8 @@ struct AssessmentDocument {
     observation: StreamObservation,
     evaluated_at: u64,
     events: Vec<Event>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    limits: crate::TaskLimits,
 }
 /// Immutable continuation; restoring requires a digest from accepted custody.
 #[derive(Serialize)]
@@ -231,7 +234,7 @@ impl StreamAssessmentInput {
             return Err(Error::Contract(Violation::Evidence));
         }
         validate_events(&obs.tenant, &doc.events, doc.evaluated_at.min(MAX_TIME))?;
-        validate_match(&obs.matched, doc.evaluated_at.min(MAX_TIME))?;
+        validate_match(&obs.matched, doc.evaluated_at.min(MAX_TIME), doc.limits)?;
         let keys = event_keys(&obs.matched)?;
         if keys.len() != doc.events.len()
             || doc
@@ -328,17 +331,18 @@ fn validate_events(tenant: &str, events: &[Event], evaluated_at: u64) -> Result<
             tenant: tenant.into(),
             evaluated_at,
             events: chunk.to_vec(),
+            limits: crate::TaskLimits::default(),
         }
         .validate()?;
     }
     Ok(())
 }
-fn validate_match(hit: &StreamMatch, latest: u64) -> Result<(), Error> {
+fn validate_match(hit: &StreamMatch, latest: u64, limits: crate::TaskLimits) -> Result<(), Error> {
     if !valid_pin(&hit.id)
         || !valid_text(&hit.rule_id)
         || !valid_text(&hit.trigger_event_id)
         || hit.at > latest
-        || hit.emission >= crate::limits::MATCHES
+        || hit.emission >= limits.max_matches()
     {
         return Err(Error::Contract(Violation::Evidence));
     }

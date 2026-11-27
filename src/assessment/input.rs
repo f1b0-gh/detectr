@@ -101,6 +101,7 @@ impl MatchAssessmentInput {
             tenant: document.tenant.clone(),
             evaluated_at: document.evaluated_at,
             events: vec![document.event.clone()],
+            limits: crate::TaskLimits::default(),
         }
         .validate()?;
         Ok(Self { document })

@@ -181,6 +181,8 @@ pub struct IocReceipt {
     pub coverage: Option<IocCoverage>,
     pub coverage_complete: bool,
     pub revoked_indicators: Vec<String>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub limits: crate::TaskLimits,
 }
 
 /// Evaluate finite incoming logs against a local index and directly emit match

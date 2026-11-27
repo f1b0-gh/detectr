@@ -55,6 +55,7 @@ pub mod inspection;
 pub mod limits;
 #[cfg(feature = "sql")]
 pub use corpus::CorpusSelection;
+pub use limits::TaskLimits;
 pub mod stream;
 pub use assessment::{
     Assessment, MatchAssessmentInput, MissingSubject, MultiAssessment, Status, assess,

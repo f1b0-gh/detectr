@@ -35,6 +35,10 @@ impl RetainedMatches {
             Violation::Receipt,
         )?;
         require(
+            receipt.limits == batch.limits && receipt.matches.len() <= batch.limits.max_matches(),
+            Violation::Receipt,
+        )?;
+        require(
             receipt.matches.len() <= super::MAX_QUERY_ROWS,
             Violation::Limit,
         )?;

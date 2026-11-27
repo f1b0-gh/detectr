@@ -345,6 +345,7 @@ pub fn project_events(
         tenant: input.document.tenant.clone(),
         evaluated_at,
         events,
+        limits: crate::TaskLimits::default(),
     };
     batch.validate_native_input()?;
     let receipt = ProjectionReceipt {

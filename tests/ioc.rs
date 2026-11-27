@@ -45,6 +45,20 @@ fn ioc_hit_directly_alerts_with_all_contributors_without_enrichment() -> Result<
 }
 
 #[test]
+fn ioc_alert_budget_is_selected_with_the_shared_batch_limits() -> Result<(), Error> {
+    let mut doc = batch();
+    doc["events"][1]["fields"] = doc["events"][0]["fields"].clone();
+    doc["limits"] = json!({"max_events":512,"max_matches":1});
+    assert!(run(package(), snapshot(), doc.clone()).is_err());
+    doc["limits"]["max_matches"] = json!(2);
+    let result = run(package(), snapshot(), doc)?;
+    assert_eq!(result.alerts.len(), 2);
+    let wire: Value = decode(&encode(&result)?)?;
+    assert_eq!(wire["limits"], json!({"max_events":512,"max_matches":2}));
+    Ok(())
+}
+
+#[test]
 fn per_kind_expiry_retires_ip_before_domain_and_stale_feed_is_explicit() -> Result<(), Error> {
     let mut b = batch();
     b["evaluated_at"] = json!(110);

@@ -127,6 +127,7 @@ impl<'a> PreparedIocs<'a> {
             coverage: self.snapshot.coverage,
             coverage_complete: false,
             revoked_indicators: self.revoked.iter().map(|s| (*s).to_owned()).collect(),
+            limits: batch.limits,
         };
         if feed_status == FeedStatus::Fresh {
             let mut contributions = 0;
@@ -171,6 +172,9 @@ impl<'a> PreparedIocs<'a> {
                     return Err(Error::Contract(Violation::Limit));
                 }
                 if !matches.is_empty() {
+                    if receipt.alerts.len() >= batch.limits.max_matches() {
+                        return Err(Error::Contract(Violation::Limit));
+                    }
                     let event_sha256 = digest(&encode(event)?);
                     receipt.alerts.push(IocAlert {
                         id: digest(&encode(&(
