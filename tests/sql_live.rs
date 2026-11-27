@@ -285,6 +285,12 @@ async fn qualify() -> TestResult {
             Some(detectr::Violation::Limit),
             0,
         ),
+        (
+            "configured_limits",
+            "concat('row-',toString(number)) FROM numbers(308)",
+            None,
+            308,
+        ),
         ("duplicates", "'duplicate' FROM numbers(2)", None, 1),
         (
             "invalid_id",
@@ -321,20 +327,32 @@ async fn qualify() -> TestResult {
         let mut selected = source.clone();
         selected["source"]["sources"][0]["table"] = json!(table);
         selected["source"]["sources"][0]["version"]["table_uuid"] = json!(uuid);
-        let (binding, result, retained) =
-            execute(&mut runner, task(&p, &selected)?, &endpoint).await?;
+        let selected_task = task(&p, &selected)?;
+        let selected_task = if table == "configured_limits" {
+            selected_task.with_limits(detectr::TaskLimits::new(512, 512)?)
+        } else {
+            selected_task
+        };
+        let (binding, result, retained) = execute(&mut runner, selected_task, &endpoint).await?;
         let decoded = binding.decode(&result, &retained);
-        if table == "limit_ok" {
+        if matches!(table, "limit_ok" | "configured_limits") {
             let mut projection = json!({"format":"detectr.sql-events/1",
                 "source_sha256":enrichr::digest(&encode(&selected)?),"tenant":"acme","dataset":"fixture.events/1",
-                "events":(0..256).map(|n| json!({"id":format!("row-{n}"),"event_time_micros":1_300_000,"fields":{"E":"a"}})).collect::<Vec<_>>()});
+                "events":(0..expected_count).map(|n| json!({"id":format!("row-{n}"),"event_time_micros":1_300_000,"fields":{"E":"a"}})).collect::<Vec<_>>()});
+            if table == "configured_limits" {
+                projection["limits"] = json!({"max_events":512,"max_matches":512});
+                assert_eq!(
+                    decoded.as_ref().map_err(|_| TestError::Fixture)?.limits,
+                    detectr::TaskLimits::new(512, 512)?
+                );
+            }
             let bytes = encode(&projection)?;
             let events = RetainedSqlEvents::admit(&bytes, &enrichr::digest(&bytes))?;
             assert_eq!(
                 binding
                     .assessment_inputs(&result, &retained, &events, 2)?
                     .len(),
-                256
+                expected_count
             );
             let last = decoded
                 .as_ref()
@@ -609,6 +627,18 @@ async fn qualify_evidence(runner: &mut Runner, container: &str, endpoint: &Endpo
     let events = RetainedSqlEvents::admit(&bytes, &digest(&bytes))?;
     let inputs = output.assessment_inputs(&p, &events, 5)?;
     assert_eq!(inputs.len(), 1);
+    // A larger separately admitted projection cannot override this task's
+    // smaller event budget, even when the extra rows are not contributors.
+    let mut oversized = projection.clone();
+    oversized["limits"] = json!({"max_events":512,"max_matches":512});
+    oversized["events"].as_array_mut().ok_or(TestError::Fixture)?.extend(
+        (0..255).map(|i| json!({"id":format!("padding-{i}"),"event_time_micros":1_123_456,"fields":{"E":"a"}})));
+    let oversized = encode(&oversized)?;
+    let oversized = RetainedSqlEvents::admit(&oversized, &digest(&oversized))?;
+    assert!(matches!(
+        output.assessment_inputs(&p, &oversized, 5),
+        Err(Error::Contract(detectr::Violation::Limit))
+    ));
     let bytes = encode(&inputs[0])?;
     let input = SqlCorrelationAssessmentInput::restore(&bytes, &digest(&bytes))?;
     if let Ok(path) = std::env::var("DETECTR_SQL_INPUT_EVIDENCE") {

@@ -33,6 +33,7 @@ pub(super) struct Context {
     pub window: Value,
     pub from: i64,
     pub to: i64,
+    pub limits: crate::TaskLimits,
 }
 
 /// Owns the exact prepared query. It is never reconstructed from a JSON SQL plan.
@@ -41,6 +42,15 @@ pub struct SqlTask {
     pub(super) context: Context,
 }
 impl SqlTask {
+    /// Select finite worker budgets before authorization. Runner transport limits
+    /// remain independent and must be chosen by the host as well.
+    pub fn with_limits(mut self, limits: crate::TaskLimits) -> Self {
+        self.context.limits = limits;
+        self
+    }
+    pub fn limits(&self) -> crate::TaskLimits {
+        self.context.limits
+    }
     pub fn query(&self) -> &PreparedSelect {
         &self.query
     }
@@ -117,6 +127,8 @@ pub struct SqlDescriptor<'a> {
     pub query_fingerprint: &'a [u8; 32],
     pub query_id: &'a str,
     pub authorization_receipt: &'a str,
+    #[serde(skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub limits: crate::TaskLimits,
 }
 #[derive(Debug, Serialize)]
 pub struct SqlMatch {
@@ -150,6 +162,8 @@ pub struct SqlReceipt<M = SqlMatch> {
     /// Verified returned SQL rows, not the number of input logs examined.
     pub result_rows: u64,
     pub matches: Vec<M>,
+    #[serde(skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub limits: crate::TaskLimits,
 }
 impl SqlResultBinding {
     pub fn descriptor(&self) -> SqlDescriptor<'_> {
@@ -165,6 +179,7 @@ impl SqlResultBinding {
             query_fingerprint: &self.fingerprint,
             query_id: &self.query_id,
             authorization_receipt: &self.authorization_receipt,
+            limits: self.context.limits,
         }
     }
 
@@ -275,7 +290,7 @@ impl SqlResultBinding {
         let mut matches = Vec::new();
         let mut ids = BTreeSet::new();
         while let Some(hit) = cursor.next_hit()? {
-            if matches.len() >= 256 {
+            if matches.len() >= self.context.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
             }
             let (id, matched) = map(hit)?;
@@ -307,6 +322,7 @@ impl SqlResultBinding {
             },
             result_rows: result.rows(),
             matches,
+            limits: self.context.limits,
         };
         encode(&receipt)?;
         Ok(receipt)

@@ -78,6 +78,20 @@ retained limits. Default serialization omits the field, preserving existing
 canonical bytes. Hosts should pin accepted artifacts and retain the task choice;
 a digest does not authenticate its author or authorize execution.
 
+For SQL, select the budgets on the prepared task before authorization:
+
+```rust,ignore
+let limits = detectr::TaskLimits::new(512, 512)?;
+let task = task.with_limits(limits);
+let (approved, binding) = task.authorize(endpoint, authorization, logical_run)?;
+```
+
+Both `SqlTask` and `SqlEvidenceTask` expose `with_limits` and `limits`. The choice
+is retained in the binding descriptor and SQL receipt. A `detectr.sql-events/1`
+projection can include the same `limits` object to admit more than 256 retained
+events; assessment also checks its count against the task's event budget.
+Pipelinr must configure the separate runner transport/row/memory budgets too.
+
 These parameters do not enlarge the 2 MiB artifact limit, JSON/field limits,
 package-owned streaming state, correlation evidence budgets or model/advice
 budgets. Larger counts can still fail those independent checks. Normalizr
