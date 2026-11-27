@@ -1,0 +1,90 @@
+{
+  "format": "detectr.ioc-spec-case/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "package": {
+    "format": "detectr.ioc-package/1",
+    "id": "cti",
+    "revision": "1",
+    "mode": "streaming",
+    "source": "feed",
+    "bindings": [
+      {
+        "kind": "ip",
+        "field": "destination.ip",
+        "max_age": 20
+      }
+    ]
+  },
+  "snapshots": [
+    {
+      "document": {
+        "format": "detectr.ioc-snapshot/2",
+        "tenant": "acme",
+        "source": "feed",
+        "revision": "r1",
+        "coverage": "complete",
+        "retrieved_at": 95,
+        "expires_at": 130,
+        "indicators": [
+          {
+            "id": "bad-ip",
+            "kind": "ip",
+            "value": "192.0.2.5",
+            "observed_at": 90,
+            "applies_from": 80,
+            "applies_until": 120,
+            "expires_at": 125
+          }
+        ]
+      },
+      "accepted_sha256": "1a0c7d232f0db4237bcaa5d65f40e20a882cff9f212f33d475624b663e85ac6b"
+    },
+    {
+      "document": {
+        "format": "detectr.ioc-snapshot/2",
+        "tenant": "acme",
+        "source": "feed",
+        "revision": "r2",
+        "coverage": "complete",
+        "retrieved_at": 99,
+        "expires_at": 130,
+        "indicators": [
+          {
+            "id": "bad-ip",
+            "kind": "ip",
+            "value": "192.0.2.5",
+            "observed_at": 90,
+            "applies_from": 80,
+            "applies_until": 120,
+            "expires_at": 125,
+            "revoked_at": 98
+          }
+        ]
+      },
+      "accepted_sha256": "e72b64b69093ee738936bf6f437bf0fa5ea4ad0e9aba66e030fd9e4086c49001"
+    }
+  ],
+  "steps": [
+    {
+      "snapshot": 0,
+      "batch": {
+        "format": "detectr.batch/1",
+        "tenant": "acme",
+        "evaluated_at": 94,
+        "events": [
+          {
+            "id": "log-1",
+            "at": 90,
+            "logsource": {
+              "product": "network",
+              "category": "connection"
+            },
+            "fields": {
+              "destination.ip": "192.0.2.5"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

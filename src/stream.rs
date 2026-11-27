@@ -1,0 +1,348 @@
+use crate::contracts::{UnixNanos, UnixSeconds};
+use crate::matching::{BATCH_NANOS, BATCH_SECONDS};
+mod assessment;
+pub use assessment::{
+    MissingStreamSubject, RetainedStreamEvents, RetainedStreamReceipt, StreamAssessment,
+    StreamAssessmentInput, StreamObservation, assess_stream,
+};
+mod package;
+mod snapshot;
+pub use package::StreamConfig;
+pub(crate) use package::validate_profile;
+
+use crate::contracts::codec::{decode, digest, encode};
+use crate::{Batch, Error, Package, Violation};
+use enrichr::valid_text;
+use rsigma_eval::{JsonEvent, ResultBody};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::borrow::Cow;
+
+const PROFILE: &str = "detectr.stream/1-rsigma-snapshot/3";
+const STRICT_PROFILE: &str = "detectr.stream/2-rsigma-snapshot/3";
+const MAX_TIME: u64 = (i64::MAX / 2) as u64;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamTask {
+    pub format: String,
+    pub stream_id: String,
+    pub from_offset: u64,
+    pub predecessor_sha256: Option<String>,
+    /// Minimum event time admitted by a subsequent step, in the batch time unit.
+    pub watermark: u64,
+    pub batch: Batch,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckpointDocument {
+    format: String,
+    state_profile: String,
+    package_sha256: String,
+    tenant: String,
+    stream_id: String,
+    next_offset: u64,
+    watermark: u64,
+    last_event: Option<(u64, String)>,
+    state: Value,
+}
+
+/// Immutable state artifact. The coordinator, not this type, accepts successors.
+#[derive(Serialize)]
+#[serde(transparent)]
+pub struct StreamCheckpoint {
+    document: CheckpointDocument,
+    #[serde(skip)]
+    pin: String,
+}
+impl StreamCheckpoint {
+    /// Restore only against a digest obtained independently from accepted custody.
+    /// Package-specific state validation occurs before `run_stream` imports it.
+    pub fn restore(bytes: &[u8], accepted_sha256: &str) -> Result<Self, Error> {
+        let document: CheckpointDocument = decode(bytes)?;
+        let pin = digest(bytes);
+        if pin != accepted_sha256
+            || document.format != "detectr.stream-checkpoint/1"
+            || !matches!(document.state_profile.as_str(), PROFILE | STRICT_PROFILE)
+            || !valid_pin(&document.package_sha256)
+            || !valid_text(&document.tenant)
+            || !valid_text(&document.stream_id)
+            || document.watermark > MAX_TIME
+            || (document.state_profile == STRICT_PROFILE
+                && document.watermark > UnixNanos::MAX_WHOLE_SECOND.get())
+            || document
+                .last_event
+                .as_ref()
+                .is_some_and(|(at, id)| *at > document.watermark || !valid_text(id))
+            || (document.next_offset == 0) != document.last_event.is_none()
+        {
+            return Err(Error::Contract(Violation::Source));
+        }
+        Ok(Self { document, pin })
+    }
+    pub fn pin(&self) -> &str {
+        &self.pin
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamEventRef {
+    pub event_id: String,
+    pub at: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamCorrelation {
+    pub correlation_type: rsigma_parser::CorrelationType,
+    pub group: Vec<(String, String)>,
+    pub aggregate: f64,
+    pub timespan_seconds: u64,
+    /// Matches retained by RSigma. Missing aggregation values need not contribute
+    /// numerically; repeated references are preserved, not silently deduplicated.
+    pub matching_events: Vec<StreamEventRef>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamMatch {
+    pub id: String,
+    pub rule_id: String,
+    pub trigger_event_id: String,
+    pub at: u64,
+    pub emission: usize,
+    pub correlation: Option<StreamCorrelation>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamReceipt {
+    pub format: String,
+    pub package_sha256: String,
+    pub task_sha256: String,
+    pub evaluated_at: u64,
+    pub tenant: String,
+    pub stream_id: String,
+    pub from_offset: u64,
+    pub to_offset: u64,
+    pub predecessor_sha256: Option<String>,
+    pub checkpoint_sha256: String,
+    pub watermark: u64,
+    pub processed: usize,
+    pub matches: Vec<StreamMatch>,
+    #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
+    pub limits: crate::TaskLimits,
+}
+#[derive(Serialize)]
+pub struct StreamResult {
+    pub receipt: StreamReceipt,
+    pub checkpoint: StreamCheckpoint,
+}
+
+/// Evaluate one finite step from an immutable accepted predecessor. Returning a
+/// successor is a proposal; Pipelinr must atomically accept it against the original
+/// predecessor/cursor before advancing or delivering any of its observations.
+pub fn run_stream(
+    package: &Package,
+    task: &StreamTask,
+    predecessor: Option<&StreamCheckpoint>,
+) -> Result<StreamResult, Error> {
+    let config = package
+        .stream
+        .as_ref()
+        .ok_or(Error::Contract(Violation::Mode))?;
+    let batch = task.batch.native_seconds()?;
+    let task_bytes = encode(task)?;
+    decode::<serde::de::IgnoredAny>(&task_bytes)?;
+    let (profile, watermark) = match (task.format.as_str(), task.batch.format.as_str()) {
+        ("detectr.stream-task/1", BATCH_SECONDS) => (PROFILE, task.watermark),
+        ("detectr.stream-task/2", BATCH_NANOS) => (
+            STRICT_PROFILE,
+            UnixNanos::try_from(task.watermark)?.exact_seconds()?.get(),
+        ),
+        _ => return Err(Error::Contract(Violation::Batch)),
+    };
+    if !valid_text(&task.stream_id) || watermark > MAX_TIME || watermark > batch.evaluated_at {
+        return Err(Error::Contract(Violation::Batch));
+    }
+    let to_offset = task
+        .from_offset
+        .checked_add(
+            u64::try_from(batch.events.len()).map_err(|_| Error::Contract(Violation::Limit))?,
+        )
+        .ok_or(Error::Contract(Violation::Limit))?;
+    let mut engine = package::engine(&package.collection, config)?;
+    let (mut last_event, lower_bound) = if let Some(previous) = predecessor {
+        let doc = &previous.document;
+        if task.predecessor_sha256.as_deref() != Some(previous.pin())
+            || doc.package_sha256 != package.pin()
+            || doc.state_profile != profile
+            || doc.tenant != batch.tenant
+            || doc.stream_id != task.stream_id
+            || doc.next_offset != task.from_offset
+            || watermark < doc.watermark
+            || (batch.events.is_empty() && watermark == doc.watermark)
+        {
+            return Err(Error::Contract(Violation::Source));
+        }
+        let restored = snapshot::restore(
+            package,
+            config,
+            &doc.state,
+            doc.watermark,
+            doc.last_event.as_ref(),
+        )?;
+        if !engine.import_state(restored) {
+            return Err(Error::Contract(Violation::Source));
+        }
+        (doc.last_event.clone(), doc.watermark)
+    } else {
+        if task.from_offset != 0 || task.predecessor_sha256.is_some() {
+            return Err(Error::Contract(Violation::Source));
+        }
+        (None, 0)
+    };
+    // Validate all ordering before running any detection, including late rows.
+    for event in &batch.events {
+        if UnixSeconds::new(event.at) < UnixSeconds::new(lower_bound)
+            || UnixSeconds::new(event.at) > UnixSeconds::new(watermark)
+            || last_event.as_ref().is_some_and(|(at, id)| {
+                (UnixSeconds::new(event.at), event.id.as_str())
+                    <= (UnixSeconds::new(*at), id.as_str())
+            })
+        {
+            return Err(Error::Contract(Violation::Event));
+        }
+        last_event = Some((event.at, event.id.clone()));
+    }
+    let mut matches = Vec::new();
+    for event in &batch.events {
+        let at = i64::try_from(event.at).map_err(|_| Error::Contract(Violation::Event))?;
+        engine.evict_expired(at);
+        let payload = Value::Object(event.fields.clone());
+        let mut detections = package
+            .engine
+            .as_ref()
+            .ok_or(Error::Contract(Violation::Mode))?
+            .evaluate_with_logsource(&JsonEvent::borrow(&payload), &event.logsource.as_sigma());
+        detections.sort_by(|a, b| a.header.rule_id.cmp(&b.header.rule_id));
+        let reference = ReferenceEvent {
+            payload: JsonEvent::borrow(&payload),
+            id: &event.id,
+        };
+        let emitted = engine.process_with_detections(&reference, detections, at);
+        snapshot::validate(package, config, &engine.export_state(), event.at)?;
+        for (emission, result) in emitted.into_iter().enumerate() {
+            if matches.len() >= batch.limits.max_matches() {
+                return Err(Error::Contract(Violation::Limit));
+            }
+            let rule_id = result
+                .header
+                .rule_id
+                .ok_or(Error::Contract(Violation::Rules))?;
+            let correlation = match result.body {
+                ResultBody::Detection(_) => None,
+                ResultBody::Correlation(body) => {
+                    if !body.aggregated_value.is_finite() {
+                        return Err(Error::Contract(Violation::Event));
+                    }
+                    let refs = body
+                        .event_refs
+                        .ok_or(Error::Contract(Violation::Evidence))?;
+                    let matching_events = refs
+                        .into_iter()
+                        .map(|r| {
+                            Ok(StreamEventRef {
+                                event_id: r.id.ok_or(Error::Contract(Violation::Evidence))?,
+                                at: u64::try_from(r.timestamp)
+                                    .map_err(|_| Error::Contract(Violation::Event))?,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, Error>>()?;
+                    Some(StreamCorrelation {
+                        correlation_type: body.correlation_type,
+                        group: body.group_key,
+                        aggregate: body.aggregated_value,
+                        timespan_seconds: body.timespan_secs,
+                        matching_events,
+                    })
+                }
+            };
+            let id = digest(&encode(&(
+                package.pin(),
+                &batch.tenant,
+                &task.stream_id,
+                event,
+                emission,
+                &rule_id,
+                &correlation,
+            ))?);
+            matches.push(StreamMatch {
+                id,
+                rule_id,
+                trigger_event_id: event.id.clone(),
+                at: event.at,
+                emission,
+                correlation,
+            });
+        }
+    }
+    engine.evict_expired(i64::try_from(watermark).map_err(|_| Error::Contract(Violation::Event))?);
+    let state = snapshot::freeze(package, config, engine.export_state(), watermark)?;
+    let document = CheckpointDocument {
+        format: "detectr.stream-checkpoint/1".into(),
+        state_profile: profile.into(),
+        package_sha256: package.pin().into(),
+        tenant: batch.tenant.clone(),
+        stream_id: task.stream_id.clone(),
+        next_offset: to_offset,
+        watermark,
+        last_event,
+        state,
+    };
+    let bytes = encode(&document)?;
+    let checkpoint = StreamCheckpoint::restore(&bytes, &digest(&bytes))?;
+    let receipt = StreamReceipt {
+        format: "detectr.stream-receipt/1".into(),
+        package_sha256: package.pin().into(),
+        task_sha256: digest(&task_bytes),
+        evaluated_at: batch.evaluated_at,
+        tenant: batch.tenant.clone(),
+        stream_id: task.stream_id.clone(),
+        from_offset: task.from_offset,
+        to_offset,
+        predecessor_sha256: task.predecessor_sha256.clone(),
+        checkpoint_sha256: checkpoint.pin().into(),
+        watermark,
+        processed: batch.events.len(),
+        matches,
+        limits: batch.limits,
+    };
+    let result = StreamResult {
+        receipt,
+        checkpoint,
+    };
+    decode::<serde::de::IgnoredAny>(&encode(&result)?)?;
+    Ok(result)
+}
+
+struct ReferenceEvent<'a> {
+    payload: JsonEvent<'a>,
+    id: &'a str,
+}
+impl rsigma_eval::Event for ReferenceEvent<'_> {
+    fn get_field(&self, path: &str) -> Option<rsigma_eval::EventValue<'_>> {
+        self.payload.get_field(path)
+    }
+    fn any_string_value(&self, pred: &dyn Fn(&str) -> bool) -> bool {
+        self.payload.any_string_value(pred)
+    }
+    fn all_string_values(&self) -> Vec<Cow<'_, str>> {
+        self.payload.all_string_values()
+    }
+    // This view is used only by the enforced Refs profile; rule matching uses the
+    // unmodified payload and correlation field lookup delegates to it above.
+    fn to_json(&self) -> Value {
+        json!({"id":self.id})
+    }
+}
+use crate::contracts::is_sha256 as valid_pin;

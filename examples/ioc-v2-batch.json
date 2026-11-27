@@ -1,0 +1,33 @@
+{
+  "format": "detectr.batch/1",
+  "tenant": "acme",
+  "evaluated_at": 100,
+  "events": [
+    {
+      "id": "connection-1",
+      "at": 90,
+      "logsource": {
+        "product": "network",
+        "category": "connection"
+      },
+      "fields": {
+        "destination.ip": "192.0.2.5",
+        "destination.port": 443,
+        "network.transport": "tcp"
+      }
+    },
+    {
+      "id": "connection-2",
+      "at": 91,
+      "logsource": {
+        "product": "network",
+        "category": "connection"
+      },
+      "fields": {
+        "destination.ip": "198.51.100.5",
+        "destination.port": 443,
+        "network.transport": "tcp"
+      }
+    }
+  ]
+}

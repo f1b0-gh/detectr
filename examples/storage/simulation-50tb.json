@@ -1,0 +1,8 @@
+{
+  "logical_bytes_per_day": 50000000000000,
+  "tenants": 1000,
+  "tenant_buckets": 32,
+  "time": "hour",
+  "whale_percent": 0,
+  "data_budget_bytes": 1000000000
+}

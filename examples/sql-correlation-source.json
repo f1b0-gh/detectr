@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "source": {
+    "dataset": "example.events/1",
+    "tenant": "acme",
+    "tenant_field": "tenant",
+    "event_id": "event_id",
+    "timestamp": "ts",
+    "sources": [
+      {
+        "database": "default",
+        "table": "detectr_fixture",
+        "version": {
+          "kind": "sealed_hot",
+          "table_uuid": "00000000-0000-0000-0000-000000000001"
+        },
+        "columns": {
+          "tenant": "String",
+          "event_id": "String",
+          "ts": "DateTime64(6,'UTC')",
+          "E": "String"
+        }
+      }
+    ]
+  },
+  "window": {
+    "from": 0,
+    "to": 5000000,
+    "history": 5000000,
+    "scan_from": -5000000,
+    "as_of": 4999999
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "format": "detectr.package/2",
+  "id": "repeated-connections",
+  "revision": "1",
+  "mode": "streaming",
+  "rules": "title: Repeated connections\nid: connection\nlogsource: {product: network, category: connection}\ndetection: {sel: {action: blocked}, condition: sel}\n---\ntitle: Two blocked connections\nid: repeated-block\ncorrelation:\n  type: event_count\n  rules: [connection]\n  group-by: [host]\n  timespan: 10s\n  condition: {gte: 2}\n",
+  "checks": [],
+  "stream": {
+    "max_groups": 256,
+    "max_entries": 4096,
+    "suppress_seconds": 0,
+    "reset_on_match": false
+  }
+}

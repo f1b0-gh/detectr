@@ -1,0 +1,53 @@
+{
+  "format": "detectr.detection-spec-case/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "package": {
+    "format": "detectr.package/1",
+    "id": "matching",
+    "revision": "1",
+    "mode": "streaming",
+    "checks": [],
+    "rules": "title: Executable\nid: executable\nlogsource: {product: windows, category: process_creation}\ndetection: {sel: {Image|endswith: '.exe'}, condition: sel}\n"
+  },
+  "batch": {
+    "format": "detectr.batch/1",
+    "tenant": "acme",
+    "evaluated_at": 20,
+    "events": [
+      {
+        "id": "a",
+        "at": 10,
+        "logsource": {
+          "product": "linux",
+          "category": "process_creation"
+        },
+        "fields": {
+          "Image": "tool.exe"
+        }
+      },
+      {
+        "id": "b",
+        "at": 10,
+        "logsource": {
+          "product": "windows",
+          "category": "process_creation"
+        },
+        "fields": {
+          "Image": "other.exe"
+        }
+      },
+      {
+        "id": "c",
+        "at": 10,
+        "logsource": {
+          "product": "windows",
+          "category": "process_creation"
+        },
+        "fields": {
+          "Image": "readme.txt"
+        }
+      }
+    ]
+  },
+  "guards": []
+}

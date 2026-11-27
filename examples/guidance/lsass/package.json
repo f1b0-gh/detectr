@@ -1,0 +1,46 @@
+{
+  "format": "detectr.package/1",
+  "id": "lsass-with-guidance",
+  "revision": "1",
+  "mode": "streaming",
+  "rules": "title: LSASS access\nid: lsass\nlogsource: {product: windows, category: process_access}\ndetection: {sel: {TargetImage|endswith: '\\lsass.exe'}, condition: sel}\n",
+  "checks": [
+    {
+      "rule_id": "lsass",
+      "role": "process_provenance",
+      "source": "process",
+      "subject_field": "process.id",
+      "max_age": 30
+    },
+    {
+      "rule_id": "lsass",
+      "role": "asset_criticality",
+      "source": "asset",
+      "subject_field": "host.id",
+      "max_age": 30
+    },
+    {
+      "rule_id": "lsass",
+      "role": "hash_reputation",
+      "source": "binary",
+      "max_age": 30,
+      "subject_from": {
+        "kind": "process_sha256",
+        "source": "process"
+      }
+    },
+    {
+      "rule_id": "lsass",
+      "role": "activity_authorization",
+      "source": "activity",
+      "subject_field": "activity.id",
+      "max_age": 30
+    }
+  ],
+  "guidance": [
+    {
+      "rule_id": "lsass",
+      "guide_sha256": "7295ec61d48843037ca467a9168dcade0f0509873ab50086bdbbc4ae3a55bed3"
+    }
+  ]
+}

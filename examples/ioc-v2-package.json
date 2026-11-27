@@ -1,0 +1,21 @@
+{
+  "format": "detectr.ioc-package/2",
+  "id": "incoming-cti-endpoints",
+  "revision": "v2",
+  "mode": "streaming",
+  "source": "threat-feed",
+  "bindings": [
+    {
+      "kind": "ip_prefix",
+      "field": "destination.ip",
+      "max_age": 20
+    },
+    {
+      "kind": "endpoint",
+      "field": "destination.ip",
+      "port_field": "destination.port",
+      "protocol_field": "network.transport",
+      "max_age": 20
+    }
+  ]
+}

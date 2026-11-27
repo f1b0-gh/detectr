@@ -1,0 +1,68 @@
+apiVersion: detectr.authoring/1
+id: lsass
+revision: "1"
+mode: streaming
+rules:
+  - rules/lsass.yml
+
+# Each check applies only to this rule, after a matching event.
+checks:
+  - rule_id: lsass
+    role: process_provenance
+    source: process
+    subject_field: process.id
+    max_age: 30s
+  - rule_id: lsass
+    role: asset_criticality
+    source: asset
+    subject_field: host.id
+    max_age: 30s
+  - rule_id: lsass
+    role: hash_reputation
+    source: binary
+    subject_from: {kind: process_sha256, source: process}
+    max_age: 30s
+  - rule_id: lsass
+    role: activity_authorization
+    source: activity
+    subject_field: activity.id
+    max_age: 30s
+
+guides:
+  - id: lsass
+    rule_id: lsass
+    skill: skills/triage/SKILL.md
+    required_roles:
+      - process_provenance
+      - asset_criticality
+      - hash_reputation
+      - activity_authorization
+    references:
+      - id: rationale
+        title: Evidence obligations
+        description: Read when deciding which missing facts matter.
+        file: knowledge/rationale.md
+      - id: qualification
+        title: Executable examples
+        description: Read for test commands, expected dispositions and limits.
+        file: knowledge/qualification.md
+      - id: cases
+        title: Regression case data
+        description: Synthetic inputs and expected dispositions for the maintained test.
+        file: knowledge/cases.json
+
+# Synthetic review metadata for the fixture, not a production approval.
+policies:
+  - id: lsass-diagnostic
+    revision: "1"
+    rule_id: lsass
+    profile: approved_diagnostic_process_v1
+    review:
+      status: reviewed
+      reviewer: synthetic-fixture
+      reference: local-regression
+      reviewed_at: 10
+      valid_until: 30
+
+# Executable behavior examples; build checks the explicitly reviewed baseline.
+specs: specs/

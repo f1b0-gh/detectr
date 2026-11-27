@@ -1,0 +1,131 @@
+[package]
+name = "detectr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+license = "Apache-2.0"
+publish = false
+default-run = "detectr"
+
+[features]
+default = ["authoring", "sql", "publication"]
+publication = []
+authoring = ["dep:serde_yaml_bw", "dep:yaml_serde", "dep:rustix"]
+sql = ["dep:antalya-rs", "dep:rsigma-antalya-runner"]
+
+[[bin]]
+name = "detectr"
+path = "src/main.rs"
+
+[[bin]]
+name = "publication-plan"
+path = "src/bin/publication-plan.rs"
+required-features = ["publication"]
+
+[dependencies]
+time = { version = "=0.3.55", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
+antalya-rs = { version = "=0.1.1", path = "../antalya-rs", optional = true, default-features = false, features = ["arrow"] }
+enrichr = { path = "../enrichr" }
+rsigma-parser = { path = "../rsigma-antalya/local/upstream/rsigma/crates/rsigma-parser", default-features = false }
+rsigma-eval = { path = "../rsigma-antalya/local/upstream/rsigma/crates/rsigma-eval", default-features = false }
+rsigma-antalya-runner = { path = "../rsigma-antalya/rsigma-antalya-runner", optional = true, default-features = false }
+serde = { version = "=1.0.229", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+thiserror = { version = "=2.0.21", default-features = false }
+
+# Use the same YAML value semantics as RSigma when combining Sigma documents.
+yaml_serde = { version = "=0.10.7", optional = true }
+serde_yaml_bw = { version = "=2.5.8", path = "../lo-next/promise/vendor/serde_yaml_bw-2.5.8", optional = true, default-features = false, features = ["serde-yaml-compat"] }
+
+[target.'cfg(unix)'.dependencies]
+# Safe nonblocking pipes and process ownership for the host lo-spec checker.
+rustix = { version = "=1.1.6", optional = true, default-features = false, features = ["std", "fs", "process"] }
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+warnings = "deny"
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+unimplemented = "deny"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[[test]]
+name = "authoring"
+required-features = ["authoring"]
+
+[[test]]
+name = "qualification"
+required-features = ["authoring"]
+
+[[test]]
+name = "sql"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_assessment"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_corpus_live"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_correlation_input"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_iceberg"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_iceberg_live"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_live"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_roles"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_roles_live"
+required-features = ["sql"]
+
+[[test]]
+name = "sql_selection"
+required-features = ["sql"]
+
+[[test]]
+name = "storage_iceberg_live"
+required-features = ["sql"]
+
+[[test]]
+name = "conformance_live"
+required-features = ["sql"]
+
+[[test]]
+name = "publication"
+required-features = ["publication"]
+
+[[test]]
+name = "publication_cli"
+required-features = ["publication"]
+
+[[test]]
+name = "storage"
+required-features = ["publication"]
+
+[[example]]
+name = "partition_simulation"
+required-features = ["publication"]

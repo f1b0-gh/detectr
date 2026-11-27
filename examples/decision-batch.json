@@ -1,0 +1,22 @@
+{
+  "format": "detectr.batch/1",
+  "tenant": "acme",
+  "evaluated_at": 20,
+  "events": [
+    {
+      "id": "e1",
+      "at": 15,
+      "logsource": {
+        "product": "windows",
+        "category": "process_access"
+      },
+      "fields": {
+        "TargetImage": "C:\\Windows\\System32\\lsass.exe",
+        "process.id": "process-1",
+        "host.id": "asset-1",
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "activity.id": "e1"
+      }
+    }
+  ]
+}

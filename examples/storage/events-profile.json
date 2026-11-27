@@ -1,0 +1,11 @@
+{
+  "format": "pipeline.storage-profile/1",
+  "id": "qualification.events",
+  "namespace": "logs",
+  "table": "detectr_storage",
+  "kind": "normalized",
+  "partition": {
+    "time": "hour",
+    "tenant_buckets": 4
+  }
+}

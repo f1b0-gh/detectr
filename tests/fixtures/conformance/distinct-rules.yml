@@ -1,0 +1,14 @@
+title: Executable
+id: executable
+logsource: {product: windows, category: process_creation}
+detection: {sel: {process.executable|endswith: '.exe'}, condition: sel}
+---
+title: Distinct executables
+id: distinct-executables
+correlation:
+  type: value_count
+  rules: [executable]
+  group-by: []
+  timespan: 5s
+  window: sliding
+  condition: {field: process.executable, gte: 2}

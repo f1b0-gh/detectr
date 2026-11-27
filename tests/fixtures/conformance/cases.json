@@ -1,0 +1,251 @@
+{
+  "format": "detectr.conformance/1",
+  "window": {
+    "from": 10000000,
+    "to": 15000000,
+    "history": 5000000,
+    "scan_from": 5000000,
+    "as_of": 14999999
+  },
+  "cases": [
+    {
+      "id": "ordered",
+      "rows": [
+        {
+          "id": "a",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        },
+        {
+          "id": "b",
+          "at_us": 12000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        },
+        {
+          "id": "c",
+          "at_us": 13000000,
+          "executable": "other.exe",
+          "representation": "same"
+        }
+      ],
+      "stream": [
+        "a",
+        "b"
+      ],
+      "sql_ids": [
+        "a",
+        "b"
+      ],
+      "note": "",
+      "correlations": 1,
+      "distinct_executables": {"count": 1, "native_triggers": ["c"]}
+    },
+    {
+      "id": "zero",
+      "rows": [
+        {
+          "id": "a",
+          "at_us": 11000000,
+          "executable": "other.exe",
+          "representation": "same"
+        }
+      ],
+      "stream": [],
+      "sql_ids": [],
+      "note": "",
+      "correlations": 0
+    },
+    {
+      "id": "equal",
+      "rows": [
+        {
+          "id": "a",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        },
+        {
+          "id": "b",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        }
+      ],
+      "stream": [
+        "a",
+        "b"
+      ],
+      "sql_ids": [
+        "a",
+        "b"
+      ],
+      "note": "",
+      "correlations": 1,
+      "distinct_executables": {"count": 0, "native_triggers": []}
+    },
+    {
+      "id": "boundaries",
+      "rows": [
+        {
+          "id": "lower",
+          "at_us": 10000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        },
+        {
+          "id": "upper",
+          "at_us": 15000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        }
+      ],
+      "stream": [
+        "lower",
+        "upper"
+      ],
+      "sql_ids": [
+        "lower"
+      ],
+      "note": "SQL evaluates [10s,15s); streaming consumes the supplied finite batch."
+    },
+    {
+      "id": "subsecond",
+      "rows": [
+        {
+          "id": "z",
+          "at_us": 11000001,
+          "executable": "tool.exe",
+          "representation": "same"
+        },
+        {
+          "id": "a",
+          "at_us": 11000999,
+          "executable": "tool.exe",
+          "representation": "same"
+        }
+      ],
+      "stream": "event",
+      "strict_stream_refusal": "time.precision_loss",
+      "sql_ids": [
+        "a",
+        "z"
+      ],
+      "note": "Flooring microseconds creates a seconds tie with descending IDs, refused by streaming."
+    },
+    {
+      "id": "late",
+      "rows": [
+        {
+          "id": "a",
+          "at_us": 12000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        }
+      ],
+      "stream": [
+        "a"
+      ],
+      "sql_ids": [
+        "a"
+      ],
+      "note": "A late append requires central snapshot re-evaluation; the accepted stream checkpoint refuses it.",
+      "late": [
+        {
+          "id": "b",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        }
+      ],
+      "late_sql_ids": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "id": "duplicate",
+      "rows": [
+        {
+          "id": "a",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        },
+        {
+          "id": "a",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        }
+      ],
+      "stream": "event",
+      "sql_ids": [
+        "a"
+      ],
+      "note": "Streaming refuses duplicate batch identities; SQL removes identical representations."
+    },
+    {
+      "id": "representation",
+      "rows": [
+        {
+          "id": "a",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "same"
+        },
+        {
+          "id": "a",
+          "at_us": 11000000,
+          "executable": "tool.exe",
+          "representation": "different"
+        }
+      ],
+      "stream": "event",
+      "sql_ids": null,
+      "note": "SQL refuses competing selected representations even when payloads match."
+    }
+  ],
+  "coverage": [
+    {
+      "id": "complete",
+      "clock_error_us": 0,
+      "complete": true,
+      "gaps": [],
+      "reasons": []
+    },
+    {
+      "id": "unknown_clock",
+      "clock_error_us": null,
+      "complete": true,
+      "gaps": [],
+      "reasons": [
+        "unknown_clock"
+      ]
+    },
+    {
+      "id": "partial",
+      "clock_error_us": 0,
+      "complete": true,
+      "gaps": [
+        {
+          "from": 11000000,
+          "to": 12000000
+        }
+      ],
+      "reasons": [
+        "known_gap"
+      ]
+    },
+    {
+      "id": "progress_only",
+      "clock_error_us": 0,
+      "complete": false,
+      "gaps": [],
+      "reasons": [
+        "unattested"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "format": "pipeline.storage-profile/1",
+  "id": "qualification.raw",
+  "namespace": "logs",
+  "table": "detectr_raw",
+  "kind": "raw",
+  "partition": {
+    "time": "day",
+    "tenant_buckets": 8
+  }
+}
