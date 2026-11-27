@@ -1,16 +1,21 @@
-# Detectr
+# Detectr guidance
 
-- Keep designs, plans, conversations and execution evidence under gitignored
-  `local/`. `docs/` explains implemented behavior for users.
-- Apply `../lo/skills/rust-discipline/SKILL.md`, then
-  `../lo/skills/rust-skills/SKILL.md` and relevant rules; use the current
-  `../lo/docs/knowledge/development.md` requirements.
-- Detectr is a finite Rust detection worker. Pipelinr owns task orchestration,
+- Detectr is a finite Rust detection worker. Pipelinr owns orchestration,
   scheduling, retries, error management, S3 custody and replay decisions.
-- Reuse the maintained `../rsigma-antalya` crates. Do not reintroduce Detect's
-  old LO host, task database, daemon or incident-store orchestration.
-- Preserve typed errors and causes, bounded inputs/results, explicit uncertain
-  outcomes, occurrence identities, and successful zero-match receipts.
-- Run package-scoped formatting, tests and strict Clippy. Do not format or
-  modify sibling dependencies. Use an owned non-symlink `/tmp/detectr/<run>/`
-  for builds and temporary files, as required by the parent workspace.
+- Reuse maintained `../rsigma-antalya` crates. Do not restore Detect's old LO host,
+  task database, daemon or incident-store orchestration.
+- Preserve typed causes, bounded inputs/results, explicit uncertain outcomes,
+  occurrence identities and successful zero-match receipts.
+- Keep designs, plans, conversations and evidence in ignored `local/`; `docs/`
+  explains implemented user behavior. Use owned, non-symlink `/tmp/detectr/<run>/`.
+- Run package-scoped formatting/tests and strict Clippy, reporting limits.
+  Do not format or modify sibling dependencies.
+
+## Shared skills
+
+Use [skills-dev](https://github.com/f1b0-gh/skills-dev) for relevant work:
+`skills/rust-discipline/SKILL.md` for Rust policy, `skills/rust-skills/` for
+selected Rust references, and `skills/clickhouse-sql/SKILL.md` for ClickHouse.
+Read these in the shared repository or an installed copy; project contracts,
+dependency constraints and validation commands take precedence over examples.
+Keep maintained instructions and documentation in English.
