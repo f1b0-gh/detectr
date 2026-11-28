@@ -184,7 +184,7 @@ fn legacy_checkpoint_replay_keeps_seconds_and_cannot_change_precision_profile() 
     let bytes = encode(&first.checkpoint)?;
     assert_eq!(
         decode::<Value>(&bytes)?["state_profile"],
-        "detectr.stream/1-rsigma-snapshot/3"
+        "detectr.stream/1-rsigma-snapshot/8"
     );
     let checkpoint = StreamCheckpoint::restore(&bytes, &first.receipt.checkpoint_sha256)?;
     let mut next = legacy_task("e2", 20)?;

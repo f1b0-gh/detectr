@@ -34,6 +34,9 @@ pub(super) fn freeze(
     now: u64,
 ) -> Result<Value, Error> {
     validate(package, config, &snapshot, now)?;
+    for groups in snapshot.contributions.values_mut() {
+        groups.sort_by(|a, b| a.0.0.cmp(&b.0.0));
+    }
     for groups in snapshot.windows.values_mut() {
         groups.sort_by(|a, b| a.0.0.cmp(&b.0.0));
     }
@@ -54,7 +57,7 @@ pub(super) fn validate(
     snapshot: &CorrelationSnapshot,
     now: u64,
 ) -> Result<(), Error> {
-    if snapshot.version != 3 || !snapshot.event_buffers.is_empty() {
+    if snapshot.version != 8 || !snapshot.event_buffers.is_empty() {
         return Err(Error::Contract(Violation::Source));
     }
     let mut groups = BTreeSet::new();

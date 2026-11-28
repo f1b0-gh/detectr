@@ -140,10 +140,10 @@ representation. Every source must also retain a separate nonnullable string
 does not use it. The host establishes the provenance of both identities.
 
 This entry point accepts ordinary version-1 direct scalar source manifests and
-produces a version-8 manifest with bounded exact metadata predicates. Retain
+produces a version-9 manifest with bounded exact metadata predicates. Retain
 `task.query().source_manifest()` before consuming the task: the selected receipt's
 `source_sha256` hashes the encoded retained manifest, including the selection and
-window. The original `prepare_sql` and CLI `plan-sql` do not admit version 8.
+window. The original `prepare_sql` and CLI `plan-sql` do not admit selected version 9.
 Replay uses the original source snapshot, projection plan and explicit selection;
 there is no automatic selection of the newest normalization.
 
@@ -171,7 +171,10 @@ RSigma still owns correlation execution; it receives no orchestration policy.
 Retain the role bindings, original package, admitted projection and exact source
 manifest alongside the prepared task. The manifest's selection reference binds
 these role inputs; query fingerprints also bind the generated predicates. Existing
-version-8 single-profile preparation and its receipt format remain supported.
+single-profile preparation and its receipt format remain supported, using
+version 9 for both exact and disjunctive selection. Version 8 is reserved for the
+runner correlation-clock contract; old selection-only version-8 artifacts must
+be prepared again from their retained source and projection inputs.
 The CLI `plan-sql` does not infer role bindings or accept selected manifests.
 
 For authoritative admission, use `prepare_sql_roles_covered` with requirements

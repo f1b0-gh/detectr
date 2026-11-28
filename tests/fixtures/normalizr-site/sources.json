@@ -1,0 +1,53 @@
+{
+  "paris-windows": {
+    "source": {
+      "output_sha256": "2f902593442166315e481899bfd045771c704d46b2e1243c14c93e7c3d4a7575",
+      "outcomes_sha256": "51caffefaa3775db3af293e7f5344ccf3efd9d43d728aea7a936af0730e1b961",
+      "layout_sha256": "e5d7773151f3ff2db1e9c8b88ce1948346002d33c2b83f76b5ecbbc6b4484930",
+      "schema_id": "normalizr.windows-zeek/4",
+      "schema_sha256": "b6d64b07ded0dd55cd6504b6f4f9930b147eebbe292a8ff2aa4fa0d6ac37de07",
+      "records": 30,
+      "accepted": 23,
+      "object_id": "d556d491bd28a0f3ae9196a795a1f4454a95a9e4da94f1113e889857458997bd",
+      "receipt_sha256": "23430b99044bb4e984a11104bb4be08e151ad2050c86a5e082fa234ecc80bbab"
+    },
+    "ordinal": 25,
+    "accepted_offset": 19,
+    "profile": "sysmon/10",
+    "input_sha256": "254f984d64abaaa2c69001bdb653d6c31666958fc78201846d5a2dae2fb328cf"
+  },
+  "lyon-windows": {
+    "source": {
+      "output_sha256": "3378f7c111eb1f5b939d9a319e6b8737d5d98783195b9575697e5d761e730f17",
+      "outcomes_sha256": "b73c856cb4c4ed492c7095d8c6f469c8813602ba049492ac37bd0389fda11bee",
+      "layout_sha256": "e5d7773151f3ff2db1e9c8b88ce1948346002d33c2b83f76b5ecbbc6b4484930",
+      "schema_id": "normalizr.windows-zeek/4",
+      "schema_sha256": "b6d64b07ded0dd55cd6504b6f4f9930b147eebbe292a8ff2aa4fa0d6ac37de07",
+      "records": 30,
+      "accepted": 23,
+      "object_id": "1ddcfab4d18d1a27a5165c40580a3497309e8f9f80b65bfd162406d0f94f571f",
+      "receipt_sha256": "0cb99e480b72e9f587fc2b134b737904c298b81f6315ce862ec8f7e9244a2fd2"
+    },
+    "ordinal": 25,
+    "accepted_offset": 19,
+    "profile": "sysmon/10",
+    "input_sha256": "254f984d64abaaa2c69001bdb653d6c31666958fc78201846d5a2dae2fb328cf"
+  },
+  "paris-zeek": {
+    "source": {
+      "output_sha256": "6b6acd951fed03f60dd6631c6a7cff2a2f6ad1ce177071a9a0dec38e3c7db505",
+      "outcomes_sha256": "81538a97c452dd73d1b3140507419ddabb98df1cff9e11c04ac02cdb1901dbe9",
+      "layout_sha256": "e5d7773151f3ff2db1e9c8b88ce1948346002d33c2b83f76b5ecbbc6b4484930",
+      "schema_id": "normalizr.windows-zeek/4",
+      "schema_sha256": "b6d64b07ded0dd55cd6504b6f4f9930b147eebbe292a8ff2aa4fa0d6ac37de07",
+      "records": 100,
+      "accepted": 100,
+      "object_id": "b96f0a1f117cbc1705a2e4332fef4139e85d2ea19516cddc1a184e4b8a66ef4e",
+      "receipt_sha256": "82b0d25dd697724d5411dd4703c6c6724ee0f887ab809c2e9637facaa90a8db7"
+    },
+    "ordinal": 0,
+    "accepted_offset": 0,
+    "profile": "zeek/conn",
+    "input_sha256": "c6aa239989a9b6f6a7f0c6fd98cd4f65ca6f86dd074ad7f06a5f80c98d89445e"
+  }
+}

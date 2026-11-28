@@ -252,7 +252,7 @@ fn source_context(
     let bytes = encode(manifest)?;
     if bytes.len() > 32_768
         || if selected {
-            manifest["version"] != 8 && manifest["version"] != 9
+            manifest["version"] != 9
         } else {
             manifest["version"] != 1 && manifest["version"] != 5
         }

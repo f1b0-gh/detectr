@@ -85,3 +85,6 @@ ignored `local/`; `docs/` describes implemented behavior.
 
 For file-driven Kumo settings and a generated, deliberately skewed GUIDE-shaped
 request-preparation sample, see [the GUIDE example](examples/guide/README.md).
+
+Governed native site exceptions use the [registry consumer](docs/registry.md),
+including Normalizr v4 projection, observe/enforce and bounded leases.
