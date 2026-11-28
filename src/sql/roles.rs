@@ -5,6 +5,7 @@ use rsigma_parser::{
     ConditionExpr, Detection, DetectionItem, FieldSpec, Modifier, SelectorPattern, SigmaValue,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
