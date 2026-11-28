@@ -19,7 +19,7 @@ enum TestError {
 }
 fn fixture(mode: &str, config: &NativeConfig) -> Result<(Vec<u8>, Scope, Context), TestError> {
     let mut v: Value = serde_json::from_str(include_str!(
-        "../../rsigma-antalya/tests/registry/fixtures/site-v2.json"
+        "../../rsigma-antalya/tests/registry/fixtures/site-v1.json"
     ))?;
     let now = i64::try_from(
         std::time::SystemTime::now()
