@@ -64,21 +64,32 @@ inventing a matching event. Late or unordered work is refused. The coordinator
 must choose a separate replay/correction policy instead of silently inserting it.
 
 `detectr.stream-task/2` pairs with `detectr.batch/2` and carries `at`,
-`evaluated_at` and `watermark` in integer Unix nanoseconds. Native RSigma uses
-seconds for event time, window calculations and expiry. The version-2 task
+`evaluated_at` and `watermark` in integer Unix nanoseconds. This task evaluates
+windows and expiry in seconds. The version-2 task
 refuses the entire step if any time requires rounding, including the cutoff or
 the watermark of an empty step. Exact conversion preserves the order and
 watermark comparisons. Its checkpoint identifies the strict precision profile.
 Each successor uses a predecessor from the same profile.
 
-Both task versions produce `detectr.stream-receipt/1` and
+Task versions 1 and 2 produce `detectr.stream-receipt/1` and
 `detectr.stream-checkpoint/1` with times in seconds. The receipt's `task_sha256`
 binds the original task, including its time unit and inputs. Supply whole-second
 event times from `UnixNanos::exact_seconds` and the original fields in a
 `detectr.stream-events/1` assessment projection.
 
+`detectr.stream-task/3` accepts the same nanosecond `detectr.batch/2` envelope
+and evaluates exact instants. It uses nanosecond ticks for RSigma's sliding
+windows, reference expiry and suppression, including restored history.
+`detectr.stream-receipt/2` carries Unix nanoseconds in `at`, event references,
+`evaluated_at` and `watermark`. Correlation `timespan_seconds` remains in seconds.
+RSigma's maximum native tick is `i64::MAX / 2`. Watermarks above
+4,611,686,018,427,387,903 ns fail before any checkpoint is produced.
+Its checkpoint uses the `detectr.stream/3-unix-nanos-rsigma-snapshot/8` profile.
+Start a new partition to change profiles. The seconds-based enrichment assessment
+bridge accepts version 1 receipts.
+
 The receipt binds the package, task, tenant/stream, predecessor, consumed offset
-interval, watermark, original evaluation cutoff converted to seconds, processed
+interval, watermark, evaluation cutoff in the receipt time unit, processed
 count, matches and successor digest. Retrying the same predecessor/task produces
 the same artifacts. Match identities survive
 rebatching of the same ordered history and bind the triggering event and emission

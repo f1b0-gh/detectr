@@ -39,7 +39,7 @@ signed timestamps; conversion to nonnegative evidence time is checked. Nanosecon
 floor towards negative infinity when converted to storage microseconds. The exact
 event instant is checked against the evaluation instant before rounding to seconds.
 Select timestamp units through the declared batch/projection/stream format;
-version 2 preserves nanoseconds at admission and refuses fractional native execution.
+task version 2 requires whole seconds for native execution. Streaming task version 3 evaluates the source nanoseconds exactly.
 
 Generic artifact helpers are accessed through `contracts::codec`, which reuses
 the maintained bounded codec. Evidence types remain owned by Enrichr. Rust-owned
@@ -204,7 +204,7 @@ restore pinned checkpoint bytes and re-admit packages to test restart behavior.
 | Ordered matches, equal timestamps, no match | Matching IDs and simple event-count correlations agree; zero matches still return a receipt |
 | Distinct executable values | Both backends qualify two different executable values and return zero matches for duplicates of one value. Native emits on the trigger event. SQL anchors its result at the evaluation cutoff. |
 | Window edges | SQL uses a half-open microsecond window; streaming consumes all supplied events through its watermark |
-| Subsecond order | Legacy flooring can create a seconds tie with descending IDs. Strict native streaming refuses the fractional inputs before ordering. SQL retains the microsecond instants. |
+| Subsecond order | Legacy flooring can create a seconds tie with descending IDs. Task version 2 refuses fractional inputs. Task version 3 orders the original nanoseconds. SQL retains the microsecond instants. |
 | Late arrival and replay | Streaming refuses events behind the accepted checkpoint; a new Iceberg snapshot and separately sealed hot table include the append, while the original versions replay unchanged |
 | Identical occurrence duplicate | Streaming refuses duplicate batch IDs; SQL deduplicates identical representations |
 | Conflicting representation | Both SQL sources must produce the exact identity refusal, rather than an unrelated query failure |

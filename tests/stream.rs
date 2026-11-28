@@ -608,3 +608,95 @@ fn numeric_references_without_values_remain_valid_across_checkpoints() -> Result
     assert_eq!(body.matching_events.len(), 2);
     Ok(())
 }
+
+fn precise_event(
+    id: &str,
+    at: u64,
+    offset: u64,
+    previous: Option<&StreamCheckpoint>,
+) -> Result<StreamTask, Error> {
+    let mut task = task(vec![event(id, at, "asset")], offset, at, previous)?;
+    task.format = "detectr.stream-task/3".into();
+    task.batch.format = "detectr.batch/2".into();
+    task.batch.evaluated_at = at;
+    Ok(task)
+}
+
+#[test]
+fn fractional_window_restores_and_expires_one_nanosecond_after_boundary() -> Result<(), Error> {
+    let package = package(&package_doc())?;
+    let start = 1_876_543_219;
+    let first = run_stream(&package, &precise_event("z", start, 0, None)?, None)?;
+    let prior = restore(&first.checkpoint)?;
+    let end = start + 10_000_000_000;
+    let at_boundary = run_stream(
+        &package,
+        &precise_event("a", end, 1, Some(&prior))?,
+        Some(&prior),
+    )?;
+    let corr = at_boundary
+        .receipt
+        .matches
+        .iter()
+        .find_map(|m| m.correlation.as_ref())
+        .ok_or(Error::Contract(detectr::Violation::Evidence))?;
+    assert_eq!(corr.timespan_seconds, 10);
+    assert_eq!(
+        corr.matching_events
+            .iter()
+            .map(|e| e.at)
+            .collect::<Vec<_>>(),
+        [start, end]
+    );
+    assert_eq!(at_boundary.receipt.format, "detectr.stream-receipt/2");
+    let expired = run_stream(
+        &package,
+        &precise_event("a", end + 1, 1, Some(&prior))?,
+        Some(&prior),
+    )?;
+    assert!(
+        expired
+            .receipt
+            .matches
+            .iter()
+            .all(|m| m.correlation.is_none())
+    );
+    Ok(())
+}
+
+#[test]
+fn fractional_suppression_restores_through_the_native_timestamp_limit() -> Result<(), Error> {
+    let mut doc = package_doc();
+    doc["stream"]["suppress_seconds"] = json!(1);
+    let p = package(&doc)?;
+    let end = (i64::MAX / 2) as u64;
+    assert!(
+        matches!(run_stream(&p, &precise_event("too-late", end+1, 0, None)?, None),
+        Err(Error::Time(detectr::contracts::TimeError::NativeRange {nanos, max_nanos})) if nanos == end+1 && max_nanos == end)
+    );
+    let initial = run_stream(
+        &p,
+        &precise_event("one", end - 1_000_000_001, 0, None)?,
+        None,
+    )?;
+    let second = run_stream(
+        &p,
+        &precise_event("two", end - 1_000_000_000, 1, Some(&initial.checkpoint))?,
+        Some(&initial.checkpoint),
+    )?;
+    assert_eq!(second.receipt.matches.len(), 1);
+    let prior = restore(&second.checkpoint)?;
+    let third = run_stream(
+        &p,
+        &precise_event("three", end - 1, 2, Some(&prior))?,
+        Some(&prior),
+    )?;
+    assert!(third.receipt.matches.is_empty());
+    let fourth = run_stream(
+        &p,
+        &precise_event("four", end, 3, Some(&third.checkpoint))?,
+        Some(&third.checkpoint),
+    )?;
+    assert_eq!(fourth.receipt.matches.len(), 1);
+    Ok(())
+}

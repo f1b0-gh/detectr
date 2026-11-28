@@ -1,4 +1,4 @@
-use crate::contracts::{UnixNanos, UnixSeconds};
+use crate::contracts::UnixNanos;
 use crate::matching::{BATCH_NANOS, BATCH_SECONDS};
 mod assessment;
 pub use assessment::{
@@ -20,7 +20,16 @@ use std::borrow::Cow;
 
 const PROFILE: &str = "detectr.stream/1-rsigma-snapshot/8";
 const STRICT_PROFILE: &str = "detectr.stream/2-rsigma-snapshot/8";
+const NANO_PROFILE: &str = "detectr.stream/3-unix-nanos-rsigma-snapshot/8";
+const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const MAX_TIME: u64 = (i64::MAX / 2) as u64;
+
+fn watermark_limit(profile: &str) -> u64 {
+    match profile {
+        STRICT_PROFILE => UnixNanos::MAX_WHOLE_SECOND.get(),
+        _ => MAX_TIME,
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +41,11 @@ pub struct StreamTask {
     /// Minimum event time admitted by a subsequent step, in the batch time unit.
     pub watermark: u64,
     pub batch: Batch,
+}
+
+impl StreamTask {
+    /// Pairs with `detectr.batch/2` and evaluates Unix nanoseconds without conversion.
+    pub const NANOSECOND_FORMAT: &'static str = "detectr.stream-task/3";
 }
 
 #[derive(Serialize, Deserialize)]
@@ -64,13 +78,14 @@ impl StreamCheckpoint {
         let pin = digest(bytes);
         if pin != accepted_sha256
             || document.format != "detectr.stream-checkpoint/1"
-            || !matches!(document.state_profile.as_str(), PROFILE | STRICT_PROFILE)
+            || !matches!(
+                document.state_profile.as_str(),
+                PROFILE | STRICT_PROFILE | NANO_PROFILE
+            )
             || !valid_pin(&document.package_sha256)
             || !valid_text(&document.tenant)
             || !valid_text(&document.stream_id)
-            || document.watermark > MAX_TIME
-            || (document.state_profile == STRICT_PROFILE
-                && document.watermark > UnixNanos::MAX_WHOLE_SECOND.get())
+            || document.watermark > watermark_limit(&document.state_profile)
             || document
                 .last_event
                 .as_ref()
@@ -150,7 +165,6 @@ pub fn run_stream(
         .stream
         .as_ref()
         .ok_or(Error::Contract(Violation::Mode))?;
-    let batch = task.batch.native_seconds()?;
     let task_bytes = encode(task)?;
     decode::<serde::de::IgnoredAny>(&task_bytes)?;
     let (profile, watermark) = match (task.format.as_str(), task.batch.format.as_str()) {
@@ -159,9 +173,28 @@ pub fn run_stream(
             STRICT_PROFILE,
             UnixNanos::try_from(task.watermark)?.exact_seconds()?.get(),
         ),
+        (StreamTask::NANOSECOND_FORMAT, BATCH_NANOS) => (NANO_PROFILE, task.watermark),
         _ => return Err(Error::Contract(Violation::Batch)),
     };
-    if !valid_text(&task.stream_id) || watermark > MAX_TIME || watermark > batch.evaluated_at {
+    let (batch, ticks) = if profile == NANO_PROFILE {
+        task.batch.validate_native_input()?;
+        (Cow::Borrowed(&task.batch), NANOS_PER_SECOND)
+    } else {
+        (task.batch.native_seconds()?, 1)
+    };
+    // RSigma clamps event timestamps to this bound, including explicit source times.
+    // Reject before evaluating so the retained event and its native reference always agree.
+    if profile == NANO_PROFILE && watermark > MAX_TIME {
+        return Err(crate::contracts::TimeError::NativeRange {
+            nanos: watermark,
+            max_nanos: MAX_TIME,
+        }
+        .into());
+    }
+    if !valid_text(&task.stream_id)
+        || watermark > watermark_limit(profile)
+        || watermark > batch.evaluated_at
+    {
         return Err(Error::Contract(Violation::Batch));
     }
     let to_offset = task
@@ -170,7 +203,8 @@ pub fn run_stream(
             u64::try_from(batch.events.len()).map_err(|_| Error::Contract(Violation::Limit))?,
         )
         .ok_or(Error::Contract(Violation::Limit))?;
-    let mut engine = package::engine(&package.collection, config)?;
+    let (collection, config) = package::native_clock(&package.collection, config, ticks)?;
+    let mut engine = package::engine(&collection, &config)?;
     engine.bind_source_snapshot(rsigma_eval::SourceIdentity {
         namespace: batch.tenant.clone(),
         stream: task.stream_id.clone(),
@@ -183,7 +217,7 @@ pub fn run_stream(
     engine.bind_detection_producer_snapshot(rsigma_eval::DetectionProducerIdentity {
         contract: "detectr.native-logsource".into(),
         revision: "1".into(),
-        configuration: encode(&(package.pin(), package.trusted_site, config))?,
+        configuration: encode(&(package.pin(), package.trusted_site, &config))?,
     });
     let (mut last_event, lower_bound) = if let Some(previous) = predecessor {
         let doc = &previous.document;
@@ -199,8 +233,8 @@ pub fn run_stream(
             return Err(Error::Contract(Violation::Source));
         }
         let restored = snapshot::restore(
-            package,
-            config,
+            &collection,
+            &config,
             &doc.state,
             doc.watermark,
             doc.last_event.as_ref(),
@@ -215,12 +249,11 @@ pub fn run_stream(
     };
     // Validate all ordering before running any detection, including late rows.
     for event in &batch.events {
-        if UnixSeconds::new(event.at) < UnixSeconds::new(lower_bound)
-            || UnixSeconds::new(event.at) > UnixSeconds::new(watermark)
-            || last_event.as_ref().is_some_and(|(at, id)| {
-                (UnixSeconds::new(event.at), event.id.as_str())
-                    <= (UnixSeconds::new(*at), id.as_str())
-            })
+        if event.at < lower_bound
+            || event.at > watermark
+            || last_event
+                .as_ref()
+                .is_some_and(|(at, id)| (event.at, event.id.as_str()) <= (*at, id.as_str()))
         {
             return Err(Error::Contract(Violation::Event));
         }
@@ -246,7 +279,7 @@ pub fn run_stream(
             id: &event.id,
         };
         let emitted = engine.process_with_detections(&reference, detections, at);
-        snapshot::validate(package, config, &engine.export_state(), event.at)?;
+        snapshot::validate(&collection, &config, &engine.export_state(), event.at)?;
         for (emission, result) in emitted.into_iter().enumerate() {
             if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
@@ -278,12 +311,12 @@ pub fn run_stream(
                         correlation_type: body.correlation_type,
                         group: body.group_key,
                         aggregate: body.aggregated_value,
-                        timespan_seconds: body.timespan_secs,
+                        timespan_seconds: body.timespan_secs / ticks,
                         matching_events,
                     })
                 }
             };
-            let id = digest(&encode(&(
+            let identity = (
                 package.pin(),
                 &batch.tenant,
                 &task.stream_id,
@@ -291,7 +324,14 @@ pub fn run_stream(
                 emission,
                 &rule_id,
                 &correlation,
-            ))?);
+            );
+            // Older receipts and their match IDs are immutable. Separate the
+            // new unit so numerically equal seconds and nanoseconds cannot alias.
+            let id = if profile == NANO_PROFILE {
+                digest(&encode(&(NANO_PROFILE, identity))?)
+            } else {
+                digest(&encode(&identity)?)
+            };
             matches.push(StreamMatch {
                 id,
                 rule_id,
@@ -303,7 +343,7 @@ pub fn run_stream(
         }
     }
     engine.evict_expired(i64::try_from(watermark).map_err(|_| Error::Contract(Violation::Event))?);
-    let state = snapshot::freeze(package, config, engine.export_state(), watermark)?;
+    let state = snapshot::freeze(&collection, &config, engine.export_state(), watermark)?;
     let document = CheckpointDocument {
         format: "detectr.stream-checkpoint/1".into(),
         state_profile: profile.into(),
@@ -318,7 +358,12 @@ pub fn run_stream(
     let bytes = encode(&document)?;
     let checkpoint = StreamCheckpoint::restore(&bytes, &digest(&bytes))?;
     let receipt = StreamReceipt {
-        format: "detectr.stream-receipt/1".into(),
+        format: if profile == NANO_PROFILE {
+            "detectr.stream-receipt/2"
+        } else {
+            "detectr.stream-receipt/1"
+        }
+        .into(),
         package_sha256: package.pin().into(),
         task_sha256: digest(&task_bytes),
         evaluated_at: batch.evaluated_at,
