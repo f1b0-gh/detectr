@@ -76,7 +76,7 @@ impl RegistryPackage {
             return Err(Error::Contract(Violation::Package));
         }
         let prepared = PreparedPackage::decode(bytes, scope, context, now()?)?;
-        if prepared.version() != 2 {
+        if prepared.version() != 1 {
             return Err(Error::Contract(Violation::Version));
         }
         let effective = Package::from_registry(

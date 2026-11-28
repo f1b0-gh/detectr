@@ -1,6 +1,6 @@
 # Governed native Sigma execution
 
-The `registry` feature consumes immutable version 2 packages prepared by
+The `registry` feature consumes immutable version 1 packages prepared by
 RSigma's registry decoder. `RegistryPackage::admit` requires the exact package
 SHA-256, deployment scope, compiler/catalogue identities and `NativeConfig`.
 Use `processing_digest(&config)` when qualifying the native processing context.
