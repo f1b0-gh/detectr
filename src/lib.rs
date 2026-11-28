@@ -55,6 +55,8 @@ pub mod contracts;
 pub mod diagnostics;
 pub mod inspection;
 pub mod limits;
+#[cfg(feature = "sql-admission")]
+mod sql_profile;
 #[cfg(feature = "sql")]
 pub use corpus::CorpusSelection;
 pub use limits::TaskLimits;
@@ -66,9 +68,11 @@ pub use ioc::{
     FeedStatus, Indicator, IndicatorMatch, IocAlert, IocBinding, IocCoverage, IocKind, IocPackage,
     IocReceipt, IocSnapshot, PreparedIocs, match_iocs,
 };
+pub use matching::RuleStatusMismatch;
 pub use matching::{
     Batch, Check, Event, LogSource, Mode, Observation, Package, Receipt, SubjectFrom, evaluate,
 };
+pub use rsigma_parser::Status as RuleStatus;
 #[cfg(feature = "sql")]
 pub use sql::{
     CoveredSqlRoles, RetainedSqlEvents, SqlAssessmentInput, SqlCompletion, SqlCorrelationAnchor,

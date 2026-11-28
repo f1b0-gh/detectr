@@ -12,7 +12,8 @@ default = ["authoring", "sql", "publication", "registry"]
 publication = []
 registry = ["dep:rsigma-data"]
 authoring = ["dep:serde_yaml_bw", "dep:yaml_serde", "dep:rustix"]
-sql = ["dep:antalya-rs", "dep:rsigma-antalya-runner"]
+sql-admission = []
+sql = ["sql-admission", "dep:antalya-rs", "dep:rsigma-antalya-runner"]
 
 [[bin]]
 name = "detectr"

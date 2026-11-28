@@ -78,6 +78,11 @@ cargo run --locked --no-default-features -- capabilities
 cargo run --locked --no-default-features -- match examples/sigma-package.json examples/sigma-batch.json
 ```
 
+Planners can enable `sql-admission` to inspect SQL packages and validate their
+correlation profile. This feature adds no dependencies. The `sql` feature
+includes admission and adds Antalya query preparation and execution. Package
+inspection reports the status of each admitted detection and correlation.
+
 The default build also enables `authoring`, `sql` and `publication`. Results are bounded JSON;
 errors return a nonzero exit code. Successful zero-match results remain distinct
 from failures and source completeness. Designs and execution evidence stay in
