@@ -47,7 +47,7 @@ pub(super) fn single(
 ) -> Result<Value, Error> {
     assemble(
         original,
-        8,
+        9,
         Selection::Single {
             reference: reference(pin)?,
             equals,

@@ -8,8 +8,9 @@ publish = false
 default-run = "detectr"
 
 [features]
-default = ["authoring", "sql", "publication"]
+default = ["authoring", "sql", "publication", "registry"]
 publication = []
+registry = ["dep:rsigma-data"]
 authoring = ["dep:serde_yaml_bw", "dep:yaml_serde", "dep:rustix"]
 sql = ["dep:antalya-rs", "dep:rsigma-antalya-runner"]
 
@@ -23,6 +24,7 @@ path = "src/bin/publication-plan.rs"
 required-features = ["publication"]
 
 [dependencies]
+rsigma-data = { path = "../rsigma-antalya/rsigma-data", optional = true }
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
 antalya-rs = { version = "=0.1.1", path = "../antalya-rs", optional = true, default-features = false, features = ["arrow"] }
 enrichr = { path = "../enrichr" }

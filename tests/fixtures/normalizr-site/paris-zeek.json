@@ -1,0 +1,1 @@
+{"@timestamp":"2024-05-27T12:00:11.000757000Z","destination":{"bytes":1112,"ip":"10.44.20.10","port":88},"ecspect":{"target":{"ingestion_site":{"id":"paris"},"zeek_connection":{"duration_original":"0.019155","state":"SF"}}},"event":{"id":"CCGlhbvWG6Z6qG1YYvp"},"network":{"transport":"udp"},"source":{"bytes":1009,"ip":"10.44.20.20","port":64271}}

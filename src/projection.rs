@@ -98,13 +98,21 @@ impl ProjectionPlan {
                 return Err(Error::Contract(Violation::Source));
             }
             total += profile.fields.len();
-            if profile.fields.len() > 126 || total > 512 {
+            let explicit_limit = if schema == NormalizedSchema::WindowsZeekV4 {
+                125
+            } else {
+                126
+            };
+            if profile.fields.len() > explicit_limit || total > 512 {
                 return Err(Error::Contract(Violation::Limit));
             }
             let mut fields = BTreeSet::new();
             for binding in &profile.fields {
                 if !valid_text(&binding.field)
                     || binding.field.starts_with("detectr.")
+                    || binding.field == "ecspect.target.ingestion_site"
+                    || binding.field.starts_with("ecspect.target.ingestion_site.")
+                    || (schema == NormalizedSchema::WindowsZeekV4 && binding.field == "site.id")
                     || !fields.insert(&binding.field)
                     || binding.path.is_empty()
                     || binding.path.len() > 32
@@ -307,6 +315,15 @@ pub fn project_events(
         };
         let id = format!("{}:{}", source.object_id, row.ordinal);
         let mut fields = Map::new();
+        if plan.schema == NormalizedSchema::WindowsZeekV4
+            && let Some(site) = schema::site(&row.payload)
+        {
+            fields.insert("ecspect.target.ingestion_site.id".into(), site.clone());
+            copied_bytes = copied_bytes
+                .checked_add(encode(site)?.len() + 40)
+                .filter(|size| *size <= MAX_BYTES)
+                .ok_or(Error::Contract(Violation::Limit))?;
+        }
         fields.insert("detectr.occurrence_id".into(), Value::String(id.clone()));
         fields.insert(SOURCE_TIMESTAMP_NS.into(), Value::from(nanos.get()));
         for binding in &profile.fields {

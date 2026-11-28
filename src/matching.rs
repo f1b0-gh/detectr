@@ -55,6 +55,7 @@ struct PackageDocument {
 
 /// Immutable admitted package and compiled evaluator. Admission grants no authority.
 pub struct Package {
+    pub(crate) trusted_site: bool,
     pub(crate) mode: Mode,
     pub(crate) pin: String,
     pub(crate) collection: rsigma_parser::SigmaCollection,
@@ -85,6 +86,14 @@ impl Package {
             return Err(Error::Contract(Violation::Limit));
         }
         let collection = rsigma_parser::parse_sigma_yaml(&doc.rules)?;
+        Self::build(doc, collection, digest(bytes), false)
+    }
+    fn build(
+        doc: PackageDocument,
+        collection: rsigma_parser::SigmaCollection,
+        pin: String,
+        trusted_site: bool,
+    ) -> Result<Self, Error> {
         let stateful = doc.format == "detectr.package/2";
         if collection.rules.is_empty()
             || collection.rules.len() > crate::limits::PACKAGE_RULES
@@ -141,8 +150,9 @@ impl Package {
             None
         };
         Ok(Self {
+            trusted_site,
             mode: doc.mode,
-            pin: digest(bytes),
+            pin,
             collection,
             #[cfg(feature = "sql")]
             rules_yaml: doc.rules,
@@ -151,6 +161,32 @@ impl Package {
             stream,
             guidance: doc.guidance,
         })
+    }
+    #[cfg(feature = "registry")]
+    pub(crate) fn from_registry(
+        collection: rsigma_parser::SigmaCollection,
+        pin: String,
+        config: crate::registry::NativeConfig,
+    ) -> Result<Self, Error> {
+        if config.checks.len() > crate::limits::PACKAGE_CHECKS {
+            return Err(Error::Contract(Violation::Limit));
+        }
+        let doc = PackageDocument {
+            format: if config.stream.is_some() {
+                "detectr.package/2"
+            } else {
+                "detectr.package/1"
+            }
+            .into(),
+            id: pin.clone(),
+            revision: pin.clone(),
+            mode: Mode::Streaming,
+            rules: String::new(),
+            checks: config.checks,
+            stream: config.stream,
+            guidance: Vec::new(),
+        };
+        Self::build(doc, collection, pin, true)
     }
     pub fn mode(&self) -> Mode {
         self.mode
@@ -390,7 +426,10 @@ pub(crate) fn match_ids(package: &Package, event: &Event) -> Result<Vec<String>,
         .engine
         .as_ref()
         .ok_or(Error::Contract(Violation::Mode))?
-        .evaluate_with_logsource(&JsonEvent::borrow(&value), &event.logsource.as_sigma())
+        .evaluate_with_logsource(
+            &RuleEvent::new(&value, package.trusted_site),
+            &event.logsource.as_sigma(),
+        )
         .into_iter()
         .map(|r| r.header.rule_id.ok_or(Error::Contract(Violation::Rules)))
         .collect()
@@ -428,4 +467,44 @@ pub fn evaluate(package: &Package, batch: &Batch) -> Result<Receipt, Error> {
     // can admit. The Rust API has the same output boundary as the CLI.
     decode::<serde::de::IgnoredAny>(&encode(&receipt)?)?;
     Ok(receipt)
+}
+
+/// Field-only view: trusted site lookup has no fallback to caller-authored aliases.
+pub(crate) struct RuleEvent<'a> {
+    inner: JsonEvent<'a>,
+    trusted_site: bool,
+}
+impl<'a> RuleEvent<'a> {
+    pub(crate) fn new(value: &'a Value, trusted_site: bool) -> Self {
+        Self {
+            inner: JsonEvent::borrow(value),
+            trusted_site,
+        }
+    }
+}
+impl rsigma_eval::Event for RuleEvent<'_> {
+    fn get_field(&self, path: &str) -> Option<rsigma_eval::EventValue<'_>> {
+        self.inner
+            .get_field(if self.trusted_site && path == "site.id" {
+                "ecspect.target.ingestion_site.id"
+            } else {
+                path
+            })
+    }
+    fn any_string_value(&self, pred: &dyn Fn(&str) -> bool) -> bool {
+        self.inner.any_string_value(pred)
+    }
+    fn all_string_values(&self) -> Vec<Cow<'_, str>> {
+        self.inner.all_string_values()
+    }
+    fn field_keys(&self) -> Vec<Cow<'_, str>> {
+        let mut keys = self.inner.field_keys();
+        if self.trusted_site {
+            keys.push(Cow::Borrowed("site.id"));
+        }
+        keys
+    }
+    fn to_json(&self) -> Value {
+        self.inner.to_json()
+    }
 }

@@ -427,6 +427,7 @@ dependencies = [
  "antalya-rs",
  "enrichr",
  "rsigma-antalya-runner",
+ "rsigma-data",
  "rsigma-eval",
  "rsigma-parser",
  "rustix",
@@ -1354,6 +1355,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror",
+ "yaml_serde",
 ]
 
 [[package]]

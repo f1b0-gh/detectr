@@ -25,6 +25,8 @@ pub use guidance::{
 pub mod ioc;
 pub mod matching;
 pub mod projection;
+#[cfg(feature = "registry")]
+pub mod registry;
 pub use projection::{
     NormalizedSource, ProjectedBatch, ProjectionPlan, ProjectionReceipt, RetainedNormalizedInput,
     TimestampPolicy, project_events,
@@ -101,6 +103,14 @@ pub enum Violation {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[cfg(feature = "registry")]
+    #[error("registry admission failed")]
+    Registry(#[from] rsigma_data::registry::RegistryError),
+    #[cfg(feature = "registry")]
+    #[error("operational clock failed")]
+    Clock(#[from] std::time::SystemTimeError),
+    #[error("native correlation snapshot import failed")]
+    Snapshot(#[from] rsigma_eval::SnapshotImportError),
     #[cfg(feature = "publication")]
     #[error("storage admission failed")]
     Storage(#[from] storage::StorageError),

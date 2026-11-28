@@ -417,3 +417,54 @@ fn projection_reserves_the_cli_newline_at_the_exact_output_limit() -> Result<(),
     assert!(project(&p, &input).is_err());
     Ok(())
 }
+
+#[test]
+fn v4_site_provenance_survives_projection_and_cannot_be_rebound() -> Result<(), Error> {
+    let mut plan = plan_doc();
+    plan["schema_id"] = json!("normalizr.windows-zeek/4");
+    let mut input = input_doc();
+    input["source"]["schema_id"] = json!("normalizr.windows-zeek/4");
+    input["rows"][0]["payload"]["ecspect"] = json!({"target":{"ingestion_site":{"id":"paris"}}});
+    let projected = project(&plan, &input)?;
+    assert_eq!(
+        projected.batch.events[0].fields["ecspect.target.ingestion_site.id"],
+        "paris"
+    );
+    assert!(
+        !projected.batch.events[1]
+            .fields
+            .contains_key("ecspect.target.ingestion_site.id")
+    );
+    for invalid in [json!("PARIS"), json!(""), json!(null), json!(["paris"])] {
+        let mut bad = input.clone();
+        bad["rows"][0]["payload"]["ecspect"]["target"]["ingestion_site"]["id"] = invalid;
+        assert!(project(&plan, &bad).is_err());
+    }
+    plan["profiles"][0]["fields"][0]["field"] = json!("ecspect.target.ingestion_site.id");
+    assert!(ProjectionPlan::admit(&encode(&plan)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn legacy_projection_cannot_manufacture_trusted_ingestion_site() -> Result<(), Error> {
+    let mut plan = plan_doc();
+    plan["profiles"][0]["fields"][0]["field"] = json!("ecspect.target.ingestion_site.id");
+    assert!(ProjectionPlan::admit(&encode(&plan)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn v4_plan_reserves_capacity_for_automatic_site_field() -> Result<(), Error> {
+    let mut plan = plan_doc();
+    plan["schema_id"] = json!("normalizr.windows-zeek/4");
+    let fields:Vec<_>=(0..126).map(|i| json!({"path":["destination","ip"],"field":format!("field{i}"),"kind":"text","required":true})).collect();
+    plan["profiles"][0]["fields"] = json!(fields);
+    assert!(ProjectionPlan::admit(&encode(&plan)?).is_err());
+    plan["profiles"][0]["fields"] = json!(&fields[..125]);
+    let mut input = input_doc();
+    input["source"]["schema_id"] = json!("normalizr.windows-zeek/4");
+    input["rows"][0]["payload"]["ecspect"] = json!({"target":{"ingestion_site":{"id":"paris"}}});
+    let projected = project(&plan, &input)?;
+    assert_eq!(projected.batch.events[0].fields.len(), 128);
+    Ok(())
+}

@@ -13,13 +13,13 @@ pub(crate) use package::validate_profile;
 use crate::contracts::codec::{decode, digest, encode};
 use crate::{Batch, Error, Package, Violation};
 use enrichr::valid_text;
-use rsigma_eval::{JsonEvent, ResultBody};
+use rsigma_eval::ResultBody;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
-const PROFILE: &str = "detectr.stream/1-rsigma-snapshot/3";
-const STRICT_PROFILE: &str = "detectr.stream/2-rsigma-snapshot/3";
+const PROFILE: &str = "detectr.stream/1-rsigma-snapshot/8";
+const STRICT_PROFILE: &str = "detectr.stream/2-rsigma-snapshot/8";
 const MAX_TIME: u64 = (i64::MAX / 2) as u64;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -171,6 +171,20 @@ pub fn run_stream(
         )
         .ok_or(Error::Contract(Violation::Limit))?;
     let mut engine = package::engine(&package.collection, config)?;
+    engine.bind_source_snapshot(rsigma_eval::SourceIdentity {
+        namespace: batch.tenant.clone(),
+        stream: task.stream_id.clone(),
+        generation: package.pin.clone(),
+    });
+    engine.bind_input_snapshot(rsigma_eval::InputSnapshotPolicy::default());
+    engine.bind_event_snapshot(rsigma_eval::EventSnapshotPolicy::new([reference_identity(
+        package.trusted_site,
+    )]));
+    engine.bind_detection_producer_snapshot(rsigma_eval::DetectionProducerIdentity {
+        contract: "detectr.native-logsource".into(),
+        revision: "1".into(),
+        configuration: encode(&(package.pin(), package.trusted_site, config))?,
+    });
     let (mut last_event, lower_bound) = if let Some(previous) = predecessor {
         let doc = &previous.document;
         if task.predecessor_sha256.as_deref() != Some(previous.pin())
@@ -191,9 +205,7 @@ pub fn run_stream(
             doc.watermark,
             doc.last_event.as_ref(),
         )?;
-        if !engine.import_state(restored) {
-            return Err(Error::Contract(Violation::Source));
-        }
+        engine.try_import_state(restored)?;
         (doc.last_event.clone(), doc.watermark)
     } else {
         if task.from_offset != 0 || task.predecessor_sha256.is_some() {
@@ -223,10 +235,14 @@ pub fn run_stream(
             .engine
             .as_ref()
             .ok_or(Error::Contract(Violation::Mode))?
-            .evaluate_with_logsource(&JsonEvent::borrow(&payload), &event.logsource.as_sigma());
+            .evaluate_with_logsource(
+                &crate::matching::RuleEvent::new(&payload, package.trusted_site),
+                &event.logsource.as_sigma(),
+            );
         detections.sort_by(|a, b| a.header.rule_id.cmp(&b.header.rule_id));
         let reference = ReferenceEvent {
-            payload: JsonEvent::borrow(&payload),
+            payload: crate::matching::RuleEvent::new(&payload, package.trusted_site),
+            trusted_site: package.trusted_site,
             id: &event.id,
         };
         let emitted = engine.process_with_detections(&reference, detections, at);
@@ -326,10 +342,19 @@ pub fn run_stream(
 }
 
 struct ReferenceEvent<'a> {
-    payload: JsonEvent<'a>,
+    payload: crate::matching::RuleEvent<'a>,
+    trusted_site: bool,
     id: &'a str,
 }
 impl rsigma_eval::Event for ReferenceEvent<'_> {
+    fn snapshot_identity(&self) -> Option<rsigma_eval::EventIdentity> {
+        Some(reference_identity(self.trusted_site))
+    }
+    fn matches_snapshot_identity(&self, identity: &rsigma_eval::EventIdentity) -> bool {
+        matches!(identity, rsigma_eval::EventIdentity::Custom {contract, revision, configuration}
+            if contract == "detectr.reference-event" && revision == "2"
+                && configuration.as_slice() == [u8::from(self.trusted_site)])
+    }
     fn get_field(&self, path: &str) -> Option<rsigma_eval::EventValue<'_>> {
         self.payload.get_field(path)
     }
@@ -346,3 +371,11 @@ impl rsigma_eval::Event for ReferenceEvent<'_> {
     }
 }
 use crate::contracts::is_sha256 as valid_pin;
+
+fn reference_identity(trusted_site: bool) -> rsigma_eval::EventIdentity {
+    rsigma_eval::EventIdentity::Custom {
+        contract: "detectr.reference-event".into(),
+        revision: "2".into(),
+        configuration: vec![u8::from(trusted_site)],
+    }
+}

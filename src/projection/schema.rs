@@ -7,6 +7,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339, macros::form
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NormalizedSchema {
     WindowsZeekV3,
+    WindowsZeekV4,
 }
 
 impl NormalizedSchema {
@@ -15,6 +16,7 @@ impl NormalizedSchema {
     pub fn admit(id: &str) -> Result<Self, Error> {
         match id {
             "normalizr.windows-zeek/3" => Ok(Self::WindowsZeekV3),
+            "normalizr.windows-zeek/4" => Ok(Self::WindowsZeekV4),
             _ => Err(Error::Contract(Violation::Version)),
         }
     }
@@ -22,17 +24,19 @@ impl NormalizedSchema {
     pub const fn id(self) -> &'static str {
         match self {
             Self::WindowsZeekV3 => "normalizr.windows-zeek/3",
+            Self::WindowsZeekV4 => "normalizr.windows-zeek/4",
         }
     }
     pub(super) fn valid_payload(self, payload: &Map<String, Value>) -> bool {
         match self {
             Self::WindowsZeekV3 => valid_object(payload),
+            Self::WindowsZeekV4 => valid_object(payload) && site(payload).is_none_or(valid_site),
         }
     }
 
     pub(super) fn timestamp(self, payload: &Map<String, Value>) -> Result<UnixNanos, Error> {
         match self {
-            Self::WindowsZeekV3 => timestamp(payload),
+            Self::WindowsZeekV3 | Self::WindowsZeekV4 => timestamp(payload),
         }
     }
 }
@@ -77,4 +81,23 @@ fn timestamp(payload: &Map<String, Value>) -> Result<UnixNanos, Error> {
         return Err(Error::Contract(Violation::Event));
     }
     Ok(UnixNanos::new(nanos))
+}
+
+/// Normalizr v4 emits a nested extension. Absence is compatible with an
+/// unattributed input; malformed/present values cannot become trusted sites.
+pub(super) fn site(payload: &Map<String, Value>) -> Option<&Value> {
+    payload
+        .get("ecspect")?
+        .get("target")?
+        .get("ingestion_site")?
+        .get("id")
+}
+fn valid_site(value: &Value) -> bool {
+    value.as_str().is_some_and(|site| {
+        !site.is_empty()
+            && site.len() <= 64
+            && site.bytes().enumerate().all(|(i, c)| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || (i > 0 && matches!(c, b'_' | b'-'))
+            })
+    })
 }

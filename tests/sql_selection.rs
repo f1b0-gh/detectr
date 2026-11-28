@@ -110,7 +110,7 @@ fn selected_source_roundtrips_without_downgrade_or_arbitrary_sql() -> Result<(),
         .source_manifest()
         .ok_or(Error::Contract(detectr::Violation::Source))?
         .clone();
-    assert_eq!(saved["version"], 8);
+    assert_eq!(saved["version"], 9);
     let (restored, window) = rsigma_antalya_runner::source::SourceManifest::restore(&saved)?;
     let rules = rsigma_parser::parse_sigma_yaml(
         "title: test\nid: test\nlogsource: {product: windows}\ndetection: {sel: {process.executable: tool.exe}, condition: sel}",
