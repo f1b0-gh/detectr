@@ -5,6 +5,8 @@ const NANOS_PER_SECOND: i64 = 1_000_000_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TimeError {
+    #[error("Unix timestamp {nanos} ns exceeds the native RSigma limit of {max_nanos} ns")]
+    NativeRange { nanos: u64, max_nanos: u64 },
     #[error("negative evidence time")]
     Negative,
     #[error("timestamp conversion overflow")]

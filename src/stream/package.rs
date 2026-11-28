@@ -6,6 +6,7 @@ use rsigma_eval::{
 };
 use rsigma_parser::{SigmaCollection, WindowMode};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 // Above the maximum accepted state plus one event's 32 x 8 updates. The
@@ -31,6 +32,33 @@ impl Default for StreamConfig {
         }
     }
 }
+/// RSigma's sliding windows compare integer timestamps to integer durations.
+/// Keep their units identical for evaluation, eviction, suppression and restore.
+pub(super) fn native_clock<'a>(
+    collection: &'a SigmaCollection,
+    config: &'a StreamConfig,
+    ticks: u64,
+) -> Result<(Cow<'a, SigmaCollection>, Cow<'a, StreamConfig>), Error> {
+    if ticks == 1 {
+        return Ok((Cow::Borrowed(collection), Cow::Borrowed(config)));
+    }
+    let scale = |seconds: u64| {
+        seconds
+            .checked_mul(ticks)
+            .ok_or(Error::Contract(Violation::Limit))
+    };
+    let mut collection = collection.clone();
+    for rule in &mut collection.correlations {
+        rule.timespan.seconds = scale(rule.timespan.seconds)?;
+        if let Some(gap) = &mut rule.gap {
+            gap.seconds = scale(gap.seconds)?;
+        }
+    }
+    let mut config = config.clone();
+    config.suppress_seconds = scale(config.suppress_seconds)?;
+    Ok((Cow::Owned(collection), Cow::Owned(config)))
+}
+
 pub(super) fn engine(
     collection: &SigmaCollection,
     config: &StreamConfig,

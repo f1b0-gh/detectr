@@ -1,14 +1,14 @@
 use super::{StreamConfig, package::ENGINE_CAP};
 use crate::contracts::codec::{decode, encode};
-use crate::{Error, Package, Violation};
+use crate::{Error, Violation};
 use enrichr::valid_text;
 use rsigma_eval::{CorrelationSnapshot, GroupKey, WindowState};
-use rsigma_parser::{CorrelationRule, CorrelationType};
+use rsigma_parser::{CorrelationRule, CorrelationType, SigmaCollection};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn restore(
-    package: &Package,
+    collection: &SigmaCollection,
     config: &StreamConfig,
     value: &Value,
     now: u64,
@@ -22,18 +22,18 @@ pub(super) fn restore(
     if roundtrip != *value {
         return Err(Error::Contract(Violation::Source));
     }
-    validate(package, config, &snapshot, now)?;
-    history(package, config, &snapshot, now, last_event)?;
+    validate(collection, config, &snapshot, now)?;
+    history(collection, config, &snapshot, now, last_event)?;
     Ok(snapshot)
 }
 
 pub(super) fn freeze(
-    package: &Package,
+    collection: &SigmaCollection,
     config: &StreamConfig,
     mut snapshot: CorrelationSnapshot,
     now: u64,
 ) -> Result<Value, Error> {
-    validate(package, config, &snapshot, now)?;
+    validate(collection, config, &snapshot, now)?;
     for groups in snapshot.contributions.values_mut() {
         groups.sort_by(|a, b| a.0.0.cmp(&b.0.0));
     }
@@ -52,7 +52,7 @@ pub(super) fn freeze(
 }
 
 pub(super) fn validate(
-    package: &Package,
+    collection: &SigmaCollection,
     config: &StreamConfig,
     snapshot: &CorrelationSnapshot,
     now: u64,
@@ -63,7 +63,7 @@ pub(super) fn validate(
     let mut groups = BTreeSet::new();
     let mut entries = 0usize;
     for (id, windows) in &snapshot.windows {
-        let corr = correlation(package, id)?;
+        let corr = correlation(collection, id)?;
         let mut unique = BTreeSet::new();
         for (key, state) in windows {
             group(corr, key)?;
@@ -111,7 +111,7 @@ pub(super) fn validate(
     let buffers: Value = decode(&encode(&snapshot.event_ref_buffers)?)?;
     let mut refs = 0usize;
     for (id, buffers_for_rule) in &snapshot.event_ref_buffers {
-        let corr = correlation(package, id)?;
+        let corr = correlation(collection, id)?;
         let mut unique = BTreeSet::new();
         for (index, (key, buffer)) in buffers_for_rule.iter().enumerate() {
             group(corr, key)?;
@@ -133,7 +133,7 @@ pub(super) fn validate(
         }
     }
     for (id, alerts) in &snapshot.last_alert {
-        let corr = correlation(package, id)?;
+        let corr = correlation(collection, id)?;
         let mut unique = BTreeSet::new();
         for (key, at) in alerts {
             group(corr, key)?;
@@ -151,9 +151,11 @@ pub(super) fn validate(
     Ok(())
 }
 
-fn correlation<'a>(package: &'a Package, id: &str) -> Result<&'a CorrelationRule, Error> {
-    package
-        .collection
+fn correlation<'a>(
+    collection: &'a SigmaCollection,
+    id: &str,
+) -> Result<&'a CorrelationRule, Error> {
+    collection
         .correlations
         .iter()
         .find(|r| r.id.as_deref() == Some(id))
@@ -179,13 +181,13 @@ fn times(values: impl Iterator<Item = i64>, now: u64) -> Result<(), Error> {
 // Check semantic agreement between independently serialized engine maps. A
 // correct hash cannot make truncated or cursor-inconsistent state admissible.
 fn history(
-    package: &Package,
+    collection: &SigmaCollection,
     config: &StreamConfig,
     snapshot: &CorrelationSnapshot,
     now: u64,
     last_event: Option<&(u64, String)>,
 ) -> Result<(), Error> {
-    for corr in &package.collection.correlations {
+    for corr in &collection.correlations {
         let id = corr.id.as_ref().ok_or(Error::Contract(Violation::Source))?;
         let mut windows = BTreeMap::new();
         let mut references = BTreeMap::new();
