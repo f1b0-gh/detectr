@@ -209,6 +209,13 @@ fn enforcement_changes_only_target_contributions_and_binds_checkpoints() -> Resu
             .any(|m| m.rule_id == "count")
     );
     value["snapshot"]["exceptions"][0]["mode"] = json!("observe");
+    value["snapshot"]["generation"] = json!(12);
+    let rules = value["rules"][0]["content"]
+        .as_str()
+        .ok_or(detectr::Error::Contract(detectr::Violation::Rules))?;
+    value["rules"][0]["content"] = json!(format!(
+        "{rules}---\ntitle: Newly installed control\nid: generation-two-only\nlogsource: {{category: test}}\ndetection: {{sel: {{User: admin}}, condition: sel}}\n"
+    ));
     let observed = serde_json::to_vec(&value)?;
     let observing = RegistryPackage::admit(
         &observed,
@@ -239,6 +246,105 @@ fn enforcement_changes_only_target_contributions_and_binds_checkpoints() -> Resu
     );
     let continued = p.run_stream(&next, Some(&first.result.checkpoint))?;
     assert_eq!(continued.result.receipt.processed, 0);
+    // A late member arrived after the old watermark. Rebuild the complete
+    // frozen interval under the newly admitted package, preserving event clocks.
+    let mut inventory = task.clone();
+    inventory.batch.events[0].at = 98;
+    inventory.batch.events[1].at = 99;
+    let mut late = inventory.clone();
+    late.batch.events.truncate(1);
+    late.from_offset = 3;
+    late.predecessor_sha256 = Some(first.result.checkpoint.pin().into());
+    assert!(matches!(
+        p.run_stream(&late, Some(&first.result.checkpoint)),
+        Err(detectr::Error::Contract(detectr::Violation::Event))
+    ));
+    let mut prefix = inventory.clone();
+    prefix.batch.events.truncate(2);
+    prefix.watermark = 99;
+    let rebuilt = observing.run_stream(&prefix, None)?;
+    assert_eq!((first.generation, rebuilt.generation), (11, 12));
+    assert_eq!(rebuilt.package_sha256, package_digest(&observed));
+    assert_eq!(
+        rebuilt
+            .observations
+            .iter()
+            .map(|o| (o.exception_id.as_str(), o.event_id.as_str()))
+            .collect::<Vec<_>>(),
+        [("maintenance-paris", "event-0")]
+    );
+    let saved = serde_json::to_vec(&rebuilt.result.checkpoint)?;
+    let restored = detectr::StreamCheckpoint::restore(&saved, rebuilt.result.checkpoint.pin())?;
+    let mut suffix = inventory.clone();
+    suffix.batch.events = inventory.batch.events[2..].to_vec();
+    suffix.from_offset = 2;
+    suffix.predecessor_sha256 = Some(restored.pin().into());
+    let resumed = observing.run_stream(&suffix, Some(&restored))?;
+    let together = observing.run_stream(&inventory, None)?;
+    assert!(
+        !first
+            .result
+            .receipt
+            .matches
+            .iter()
+            .any(|m| m.rule_id == "generation-two-only")
+    );
+    assert_eq!(
+        together
+            .result
+            .receipt
+            .matches
+            .iter()
+            .filter(|m| m.rule_id == "generation-two-only")
+            .map(|m| m.trigger_event_id.as_str())
+            .collect::<Vec<_>>(),
+        ["event-0", "event-1", "event-2"]
+    );
+    let matches = resumed
+        .result
+        .receipt
+        .matches
+        .iter()
+        .filter(|m| m.rule_id == "count")
+        .collect::<Vec<_>>();
+    let [m] = matches.as_slice() else {
+        return Err(detectr::Error::Contract(detectr::Violation::Evidence).into());
+    };
+    let c = m
+        .correlation
+        .as_ref()
+        .ok_or(detectr::Error::Contract(detectr::Violation::Evidence))?;
+    assert_eq!(
+        (
+            m.trigger_event_id.as_str(),
+            m.at,
+            c.aggregate,
+            c.timespan_seconds
+        ),
+        ("event-2", 100, 3.0, 10)
+    );
+    assert_eq!(
+        c.matching_events
+            .iter()
+            .map(|e| (e.event_id.as_str(), e.at))
+            .collect::<Vec<_>>(),
+        [("event-0", 98), ("event-1", 99), ("event-2", 100)]
+    );
+    let split: Vec<_> = rebuilt
+        .result
+        .receipt
+        .matches
+        .iter()
+        .chain(&resumed.result.receipt.matches)
+        .collect();
+    assert_eq!(
+        serde_json::to_value(split)?,
+        serde_json::to_value(&together.result.receipt.matches)?
+    );
+    assert_eq!(
+        resumed.result.checkpoint.pin(),
+        together.result.checkpoint.pin()
+    );
     Ok(())
 }
 
