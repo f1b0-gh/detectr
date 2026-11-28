@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 pub fn capabilities() -> Value {
     json!({"format":"detectr.capabilities/1","worker_version":env!("CARGO_PKG_VERSION"),
-        "features":{"sql":cfg!(feature="sql"),"authoring":cfg!(feature="authoring"),"publication":cfg!(feature="publication"),"streaming":true,"ioc":true,"advice_contracts":true},
+        "features":{"sql_admission":cfg!(feature="sql-admission"),"sql":cfg!(feature="sql"),"authoring":cfg!(feature="authoring"),"publication":cfg!(feature="publication"),"streaming":true,"ioc":true,"advice_contracts":true},
         "entry_contracts":{"sigma":["detectr.package/1","detectr.package/2"],"ioc":["detectr.ioc-package/1","detectr.ioc-package/2"],"batch":["detectr.batch/1","detectr.batch/2"],"stream_task":["detectr.stream-task/1","detectr.stream-task/2"]},
         "limits":{"artifact_bytes":crate::limits::ARTIFACT_BYTES,"batch_events":crate::limits::BATCH_EVENTS,"event_fields":crate::limits::EVENT_FIELDS,"package_rules":crate::limits::PACKAGE_RULES,"package_checks":crate::limits::PACKAGE_CHECKS,"stream_contributors":crate::limits::STREAM_CONTRIBUTORS},
         "native_time_precision":"exact_seconds; nanosecond input retained until checked conversion",
@@ -24,8 +24,8 @@ pub fn inspect_package(bytes: &[u8]) -> Result<Value, Error> {
         Some("detectr.package/1" | "detectr.package/2") => {
             let package = Package::admit(bytes)?;
             json!({"format":"detectr.inspection/1","kind":"sigma","mode":package.mode(),"package_sha256":package.pin(),
-                "rules":package.collection.rules.iter().map(|r|json!({"id":r.id,"logsource":r.logsource})).collect::<Vec<_>>(),
-                "correlations":package.collection.correlations.iter().map(|r|json!({"id":r.id,"type":r.correlation_type})).collect::<Vec<_>>(),
+                "rules":package.collection.rules.iter().map(|r|json!({"id":r.id,"status":r.status,"logsource":r.logsource})).collect::<Vec<_>>(),
+                "correlations":package.collection.correlations.iter().map(|r|json!({"id":r.id,"status":r.status,"type":r.correlation_type})).collect::<Vec<_>>(),
                 "evidence_checks":package.checks,"guides":package.guidance(),"checkpointed_stream":package.stream.is_some(),"source_preparation_required":matches!(package.mode(),crate::Mode::Sql),"execution_performed":false})
         }
         _ => return Err(Error::Contract(Violation::Version)),

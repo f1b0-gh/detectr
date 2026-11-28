@@ -18,6 +18,10 @@ fn capabilities_and_inspection_describe_real_compiled_worker() -> Result {
     let doc: Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(doc["format"], "detectr.capabilities/1");
     assert_eq!(doc["features"]["sql"], cfg!(feature = "sql"));
+    assert_eq!(
+        doc["features"]["sql_admission"],
+        cfg!(feature = "sql-admission")
+    );
     assert_eq!(doc["features"]["authoring"], cfg!(feature = "authoring"));
     assert_eq!(
         doc["features"]["publication"],
@@ -147,5 +151,35 @@ fn help_write_failures_use_json_diagnostics() -> Result {
     assert_eq!(output.status.code(), Some(1));
     let doc: Value = serde_json::from_slice(&output.stderr)?;
     assert_eq!(doc["code"], "artifact.io");
+    Ok(())
+}
+
+#[test]
+fn lifecycle_uses_the_same_detections_and_correlations_as_admission()
+-> std::result::Result<(), detectr::Error> {
+    use detectr::{Package, RuleStatus};
+    let rules = "title: Base\nid: base\nstatus: experimental\nlogsource: {product: demo}\ndetection: {sel: {cmd: cat}, condition: sel}\n---\ntitle: Count\nid: count\ncorrelation: {type: event_count, rules: [base], timespan: 1m, condition: {gte: 2}}";
+    let mut document = serde_json::json!({"format":"detectr.package/2","id":"chain","revision":"1","mode":"streaming","checks":[],"rules":rules});
+    let bytes = enrichr::encode(&document)?;
+    let package = Package::admit(&bytes)?;
+    let mismatch = package.require_rule_status(RuleStatus::Experimental);
+    assert!(matches!(mismatch,Err(cause) if cause.rule=="count" && cause.actual.is_none()));
+    let inspected = detectr::inspection::inspect_package(&bytes)?;
+    assert_eq!(inspected["rules"][0]["status"], "experimental");
+    assert!(inspected["correlations"][0]["status"].is_null());
+    document["rules"] = rules
+        .replace("id: count\n", "id: count\nstatus: experimental\n")
+        .into();
+    let package = Package::admit(&enrichr::encode(&document)?)?;
+    assert_eq!(package.rules().correlations.len(), 1);
+    assert!(
+        package
+            .require_rule_status(RuleStatus::Experimental)
+            .is_ok()
+    );
+    assert!(
+        matches!(package.require_rule_status(RuleStatus::Stable), Err(cause)
+        if cause.rule == "base" && cause.actual == Some(RuleStatus::Experimental))
+    );
     Ok(())
 }

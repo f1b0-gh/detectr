@@ -109,16 +109,55 @@ fn invalid_late_event_is_rejected_before_any_matching_receipt() -> Result<(), Er
     assert!(evaluate(&package, &batch).is_err());
     let mut p = package_json();
     p["mode"] = json!("sql");
-    #[cfg(feature = "sql")]
+    #[cfg(feature = "sql-admission")]
     {
         let sql = Package::admit(&encode(&p)?)?;
         assert_eq!(sql.mode(), detectr::Mode::Sql);
         assert!(evaluate(&sql, &batch).is_err());
     }
-    #[cfg(not(feature = "sql"))]
+    #[cfg(not(feature = "sql-admission"))]
     assert!(matches!(
         Package::admit(&encode(&p)?),
         Err(Error::Contract(detectr::Violation::Mode))
+    ));
+    Ok(())
+}
+
+#[cfg(feature = "sql-admission")]
+fn sql_correlation_package() -> Value {
+    let rules = "title: Base\nid: base\nname: referred\nlogsource: {product: network}\ndetection: {sel: {action: blocked}, condition: sel}\n---\ntitle: Count\nid: count\ncorrelation: {type: event_count, rules: [referred], group-by: [action], timespan: 1m, condition: {gte: 2}}";
+    json!({"format":"detectr.package/2","id":"planner","revision":"1","mode":"sql","checks":[],"rules":rules})
+}
+
+#[cfg(feature = "sql-admission")]
+#[test]
+fn portable_sql_admission_preserves_the_exact_correlation_package() -> Result<(), Error> {
+    let bytes = encode(&sql_correlation_package())?;
+    let pkg = Package::admit(&bytes)?;
+    assert_eq!(pkg.pin(), enrichr::digest(&bytes));
+    assert_eq!(pkg.mode(), detectr::Mode::Sql);
+    assert_eq!(pkg.rules().correlations.len(), 1);
+    Ok(())
+}
+
+#[cfg(feature = "sql-admission")]
+#[test]
+fn portable_sql_admission_refuses_ambiguous_names_and_invalid_correlation_windows()
+-> Result<(), Error> {
+    let mut doc = sql_correlation_package();
+    let rules = doc["rules"]
+        .as_str()
+        .ok_or(Error::Contract(detectr::Violation::Rules))?
+        .to_owned();
+    doc["rules"] = rules.replace("name: referred", "name: count").into();
+    assert!(matches!(
+        Package::admit(&encode(&doc)?),
+        Err(Error::Contract(detectr::Violation::Rules))
+    ));
+    doc["rules"] = rules.replace("timespan: 1m", "timespan: 2d").into();
+    assert!(matches!(
+        Package::admit(&encode(&doc)?),
+        Err(Error::Contract(detectr::Violation::Limit))
     ));
     Ok(())
 }
@@ -232,7 +271,7 @@ fn partial_parse_and_stateful_collections_are_never_silently_dropped() -> Result
     Ok(())
 }
 
-#[cfg(feature = "sql")]
+#[cfg(feature = "sql-admission")]
 #[test]
 fn sql_package_cannot_bypass_mode_admission_through_assessment() -> Result<(), Error> {
     let (streaming, batch) = fixture()?;

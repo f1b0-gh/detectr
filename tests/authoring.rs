@@ -280,7 +280,7 @@ fn correlation_files_select_the_existing_stream_and_sql_profiles() -> Result {
         doc["rules"] = json!(paths);
         run.manifest(&doc)?;
         let result = run.build("out")?;
-        if mode == "sql" && !cfg!(feature = "sql") {
+        if mode == "sql" && !cfg!(feature = "sql-admission") {
             assert!(!result.status.success());
             assert!(!run.0.join("out/package.json").exists());
             continue;

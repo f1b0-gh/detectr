@@ -53,6 +53,15 @@ struct PackageDocument {
     guidance: Vec<crate::GuideBinding>,
 }
 
+/// A rule in the admitted package differs from the lifecycle status required by its caller.
+#[derive(Debug, thiserror::Error)]
+#[error("rule {rule} has status {actual:?}, expected {expected:?}")]
+pub struct RuleStatusMismatch {
+    pub rule: String,
+    pub expected: rsigma_parser::Status,
+    pub actual: Option<rsigma_parser::Status>,
+}
+
 /// Immutable admitted package and compiled evaluator. Admission grants no authority.
 pub struct Package {
     pub(crate) trusted_site: bool,
@@ -69,7 +78,7 @@ pub struct Package {
 impl Package {
     pub fn admit(bytes: &[u8]) -> Result<Self, Error> {
         let doc: PackageDocument = decode(bytes)?;
-        #[cfg(not(feature = "sql"))]
+        #[cfg(not(feature = "sql-admission"))]
         if doc.mode == Mode::Sql {
             return Err(Error::Contract(Violation::Mode));
         }
@@ -113,9 +122,9 @@ impl Package {
             }
             None
         };
-        #[cfg(feature = "sql")]
+        #[cfg(feature = "sql-admission")]
         if stateful && doc.mode == Mode::Sql {
-            crate::sql::validate_profile(&collection)?;
+            crate::sql_profile::validate_profile(&collection)?;
         }
         let mut ids = BTreeSet::new();
         for rule in &collection.rules {
@@ -188,6 +197,42 @@ impl Package {
         };
         Self::build(doc, collection, pin, true)
     }
+    /// The exact rule collection compiled during admission.
+    pub fn rules(&self) -> &rsigma_parser::SigmaCollection {
+        &self.collection
+    }
+
+    /// Check every detection and correlation in this revision.
+    ///
+    /// # Errors
+    /// Returns the first rule with an absent or differing status.
+    pub fn require_rule_status(
+        &self,
+        expected: rsigma_parser::Status,
+    ) -> Result<(), RuleStatusMismatch> {
+        let rules = self
+            .collection
+            .rules
+            .iter()
+            .map(|r| (&r.id, &r.title, r.status))
+            .chain(
+                self.collection
+                    .correlations
+                    .iter()
+                    .map(|r| (&r.id, &r.title, r.status)),
+            );
+        for (id, title, actual) in rules {
+            if actual != Some(expected) {
+                return Err(RuleStatusMismatch {
+                    rule: id.as_ref().unwrap_or(title).clone(),
+                    expected,
+                    actual,
+                });
+            }
+        }
+        Ok(())
+    }
+
     pub fn mode(&self) -> Mode {
         self.mode
     }
