@@ -235,10 +235,12 @@ pub(crate) fn validate_evidence(
             records: result.records.clone(),
         };
         let checked = resolve(&result.request, &subset)?;
+        // The full snapshot may contain a later retrieval omitted from the selected evidence.
+        let reusable = matches!((result.refresh_at, checked.refresh_at),
+            (Some(deadline), Some(expiry)) if result.request.evaluated_at < deadline && deadline <= expiry);
         if checked.records != result.records
             || (result.status == enrichr::Status::Available
-                && (checked.status != enrichr::Status::Available
-                    || checked.refresh_at != result.refresh_at))
+                && (checked.status != enrichr::Status::Available || !reusable))
         {
             return Err(Error::Contract(Violation::Evidence));
         }

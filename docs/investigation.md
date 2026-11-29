@@ -46,6 +46,11 @@ unlock the binary lookup. A hash present elsewhere in the event is not a fallbac
 Host custody must authenticate sources and preserve unique process-instance IDs;
 the evidence contract cannot infer that from a reused PID alone.
 
+For an `available` reply, Detectr checks that `refresh_at` is strictly after
+the evaluation time and at or before the earliest freshness deadline of the
+returned records. Enrichr can shorten it when another record becomes known.
+Reproducing the exact deadline requires the full snapshot.
+
 ## Continuations and stopping
 
 For stateless native matches, prepare a `MatchAssessmentInput` once with

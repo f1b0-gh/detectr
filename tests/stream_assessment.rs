@@ -348,3 +348,32 @@ fn oversized_restore_is_rejected_before_digest_work() {
         Err(Error::Contract(detectr::Violation::Limit))
     ));
 }
+
+#[test]
+fn available_evidence_can_expire_before_its_selected_record() -> Result<(), Error> {
+    let (p, receipt, events) = fixture()?;
+    let inputs = bind(&p, &receipt, &events)?;
+    let initial = assess_stream(&p, &inputs[0], &[])?;
+    let other = resolution(&initial.requests[1])?;
+    let q = &initial.requests[0];
+    let a = resolution(q)?.records.remove(0);
+    let b = Record {
+        id: "later".into(),
+        retrieved_at: 25,
+        ..a.clone()
+    };
+    let snapshot = Snapshot {
+        format: "enrichr.snapshot/1".into(),
+        source: q.source.clone(),
+        revision: "2".into(),
+        records: vec![a, b],
+    };
+    let mut answer = resolve(q, &snapshot)?;
+    assert_eq!(answer.refresh_at, Some(25));
+    assess_stream(&p, &inputs[0], &[answer.clone(), other.clone()])?;
+    for invalid in [Some(q.evaluated_at), Some(41), None] {
+        answer.refresh_at = invalid;
+        assert!(assess_stream(&p, &inputs[0], &[answer.clone(), other.clone()]).is_err());
+    }
+    Ok(())
+}
