@@ -86,6 +86,11 @@ it through the production admission path before running the next step. A retry
 selects the same predecessor explicitly; the adapter never advances to the last
 checkpoint implicitly. Future, missing or substituted predecessors are refused.
 
+The six current streaming examples use RSigma snapshot v8. Their archive
+preserves the original v3 inputs, predecessor digests and complete observations.
+Replay an accepted v3 checkpoint with its original implementation. A fresh v8
+run produces its own checkpoint chain. [Archived v3 cases](../examples/specification-profiles/rsigma-snapshot-3)
+
 An IOC case contains `package`, `snapshots` and `steps`. Each step selects a
 zero-based `snapshot` index and supplies a `batch`. Indexes are prepared once and
 freshness is checked at every batch's cutoff. A new version does not mutate the
@@ -117,8 +122,8 @@ partial or future feeds, missing values, contributors and stable alert identitie
 after rebatching. Hashes identify declared inputs and serialized evidence; they
 do not determine those outcomes.
 The native example test compares complete results, including citations and state.
-It canonicalizes the JSON input first, so its input digest differs from a direct
-CLI call on the indented example file.
+The expected `input_sha256` identifies the compact, sorted input. The six stream
+cases also run from the indented files and retain the digest of those exact bytes.
 
 ## Accepted report association
 

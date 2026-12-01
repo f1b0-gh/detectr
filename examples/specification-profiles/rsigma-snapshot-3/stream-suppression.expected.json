@@ -1,0 +1,406 @@
+{
+  "format": "detectr.stream-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "e2f6490e75282401a8ff406fff76a8feb1004f2de9fba93df05cad761a91bee2",
+  "steps": [
+    {
+      "receipt": {
+        "format": "detectr.stream-receipt/1",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "task_sha256": "a60a42d71788338e2b9bb1f4a19ab4a9a9ea9106167c5dc3d98b7f2d5540b88f",
+        "evaluated_at": 100,
+        "tenant": "acme",
+        "stream_id": "logs",
+        "from_offset": 0,
+        "to_offset": 1,
+        "predecessor_sha256": null,
+        "checkpoint_sha256": "554d55a529c644464392bb45271c82e3f29a283e3ecd251b6545ae6d4d74b1fe",
+        "watermark": 10,
+        "processed": 1,
+        "matches": []
+      },
+      "checkpoint": {
+        "format": "detectr.stream-checkpoint/1",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "tenant": "acme",
+        "stream_id": "logs",
+        "next_offset": 1,
+        "watermark": 10,
+        "last_event": [
+          10,
+          "e0"
+        ],
+        "state": {
+          "event_buffers": {},
+          "event_ref_buffers": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "entries": [
+                    {
+                      "id": "e0",
+                      "timestamp": 10
+                    }
+                  ],
+                  "max_events": 8193
+                }
+              ]
+            ]
+          },
+          "last_alert": {},
+          "version": 3,
+          "windows": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "EventCount": {
+                    "timestamps": [
+                      10
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "receipt": {
+        "format": "detectr.stream-receipt/1",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "task_sha256": "14d2806e71b8e58a1ca29ca4590ae5f3a61e1d308fadbe35c1a4680cfe5696d0",
+        "evaluated_at": 100,
+        "tenant": "acme",
+        "stream_id": "logs",
+        "from_offset": 1,
+        "to_offset": 2,
+        "predecessor_sha256": "554d55a529c644464392bb45271c82e3f29a283e3ecd251b6545ae6d4d74b1fe",
+        "checkpoint_sha256": "c423901bef67c440cf5bcc26b04081a7d8e9d3770ad686d880e11c1e5ff2bffa",
+        "watermark": 11,
+        "processed": 1,
+        "matches": [
+          {
+            "id": "ada9e36541c9d24fe1b12c23bde6d604c262a9d9a77323222cf2077461c4c79e",
+            "rule_id": "count",
+            "trigger_event_id": "e1",
+            "at": 11,
+            "emission": 0,
+            "correlation": {
+              "correlation_type": "event_count",
+              "group": [
+                [
+                  "host",
+                  "asset"
+                ]
+              ],
+              "aggregate": 2.0,
+              "timespan_seconds": 10,
+              "matching_events": [
+                {
+                  "event_id": "e0",
+                  "at": 10
+                },
+                {
+                  "event_id": "e1",
+                  "at": 11
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "checkpoint": {
+        "format": "detectr.stream-checkpoint/1",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "tenant": "acme",
+        "stream_id": "logs",
+        "next_offset": 2,
+        "watermark": 11,
+        "last_event": [
+          11,
+          "e1"
+        ],
+        "state": {
+          "event_buffers": {},
+          "event_ref_buffers": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "entries": [
+                    {
+                      "id": "e0",
+                      "timestamp": 10
+                    },
+                    {
+                      "id": "e1",
+                      "timestamp": 11
+                    }
+                  ],
+                  "max_events": 8193
+                }
+              ]
+            ]
+          },
+          "last_alert": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                11
+              ]
+            ]
+          },
+          "version": 3,
+          "windows": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "EventCount": {
+                    "timestamps": [
+                      10,
+                      11
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "receipt": {
+        "format": "detectr.stream-receipt/1",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "task_sha256": "d58504d005035a2fc1f71286eba52d65a481adaadf3ec15ff889075874a42f42",
+        "evaluated_at": 100,
+        "tenant": "acme",
+        "stream_id": "logs",
+        "from_offset": 2,
+        "to_offset": 3,
+        "predecessor_sha256": "c423901bef67c440cf5bcc26b04081a7d8e9d3770ad686d880e11c1e5ff2bffa",
+        "checkpoint_sha256": "13a85204f6b8142669a8b24c6bdb1cbd8f5627fc8f61eeb81a7d3bb377f9deca",
+        "watermark": 12,
+        "processed": 1,
+        "matches": []
+      },
+      "checkpoint": {
+        "format": "detectr.stream-checkpoint/1",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "tenant": "acme",
+        "stream_id": "logs",
+        "next_offset": 3,
+        "watermark": 12,
+        "last_event": [
+          12,
+          "e2"
+        ],
+        "state": {
+          "event_buffers": {},
+          "event_ref_buffers": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "entries": [
+                    {
+                      "id": "e0",
+                      "timestamp": 10
+                    },
+                    {
+                      "id": "e1",
+                      "timestamp": 11
+                    },
+                    {
+                      "id": "e2",
+                      "timestamp": 12
+                    }
+                  ],
+                  "max_events": 8193
+                }
+              ]
+            ]
+          },
+          "last_alert": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                11
+              ]
+            ]
+          },
+          "version": 3,
+          "windows": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "EventCount": {
+                    "timestamps": [
+                      10,
+                      11,
+                      12
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "receipt": {
+        "format": "detectr.stream-receipt/1",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "task_sha256": "344c15995423d7214d2ba0d3cfda778186c637aeac0cb62bb9519d4771f17ca6",
+        "evaluated_at": 100,
+        "tenant": "acme",
+        "stream_id": "logs",
+        "from_offset": 3,
+        "to_offset": 4,
+        "predecessor_sha256": "13a85204f6b8142669a8b24c6bdb1cbd8f5627fc8f61eeb81a7d3bb377f9deca",
+        "checkpoint_sha256": "fbe5d7c6eda42937b6b0eb84db985821adea4381efa118c0bf9b24599b8da7e5",
+        "watermark": 16,
+        "processed": 1,
+        "matches": [
+          {
+            "id": "d6cc7b7599352f7a5b259b58514557811ec0eb696a3ded43e6042c4e38545e5b",
+            "rule_id": "count",
+            "trigger_event_id": "e3",
+            "at": 16,
+            "emission": 0,
+            "correlation": {
+              "correlation_type": "event_count",
+              "group": [
+                [
+                  "host",
+                  "asset"
+                ]
+              ],
+              "aggregate": 4.0,
+              "timespan_seconds": 10,
+              "matching_events": [
+                {
+                  "event_id": "e0",
+                  "at": 10
+                },
+                {
+                  "event_id": "e1",
+                  "at": 11
+                },
+                {
+                  "event_id": "e2",
+                  "at": 12
+                },
+                {
+                  "event_id": "e3",
+                  "at": 16
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "checkpoint": {
+        "format": "detectr.stream-checkpoint/1",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+        "tenant": "acme",
+        "stream_id": "logs",
+        "next_offset": 4,
+        "watermark": 16,
+        "last_event": [
+          16,
+          "e3"
+        ],
+        "state": {
+          "event_buffers": {},
+          "event_ref_buffers": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "entries": [
+                    {
+                      "id": "e0",
+                      "timestamp": 10
+                    },
+                    {
+                      "id": "e1",
+                      "timestamp": 11
+                    },
+                    {
+                      "id": "e2",
+                      "timestamp": 12
+                    },
+                    {
+                      "id": "e3",
+                      "timestamp": 16
+                    }
+                  ],
+                  "max_events": 8193
+                }
+              ]
+            ]
+          },
+          "last_alert": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                16
+              ]
+            ]
+          },
+          "version": 3,
+          "windows": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "EventCount": {
+                    "timestamps": [
+                      10,
+                      11,
+                      12,
+                      16
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

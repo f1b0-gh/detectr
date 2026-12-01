@@ -1,7 +1,7 @@
 {
   "format": "detectr.stream-spec-observation/1",
   "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "input_sha256": "e2f6490e75282401a8ff406fff76a8feb1004f2de9fba93df05cad761a91bee2",
+  "input_sha256": "e281850dd97380eb1295ec27dbdbbf48f97eab0fe42801d07207476440ddcd50",
   "steps": [
     {
       "receipt": {
@@ -14,14 +14,14 @@
         "from_offset": 0,
         "to_offset": 1,
         "predecessor_sha256": null,
-        "checkpoint_sha256": "554d55a529c644464392bb45271c82e3f29a283e3ecd251b6545ae6d4d74b1fe",
+        "checkpoint_sha256": "c202f40a1725684406d1520049eda1671a9d79ceb1579c61a07e27a31713a33b",
         "watermark": 10,
         "processed": 1,
         "matches": []
       },
       "checkpoint": {
         "format": "detectr.stream-checkpoint/1",
-        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/8",
         "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
         "tenant": "acme",
         "stream_id": "logs",
@@ -32,6 +32,195 @@
           "e0"
         ],
         "state": {
+          "clock": {
+            "Watermark": 10
+          },
+          "contributions": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "inputs": [
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e0"
+                            },
+                            "timestamp": 10
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            1
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 10
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "definitions": {
+            "config": {
+              "action_on_match": "alert",
+              "correlation_event_mode": "refs",
+              "emit_detections": false,
+              "max_correlation_events": 8193,
+              "max_group_entries": null,
+              "max_state_entries": 8193,
+              "suppress": 5,
+              "timestamp_fallback": "Skip",
+              "timestamp_fields": []
+            },
+            "events": {
+              "mismatched": false,
+              "policy": [
+                {
+                  "Custom": {
+                    "configuration": [0],
+                    "contract": "detectr.reference-event",
+                    "revision": "2"
+                  }
+                }
+              ]
+            },
+            "extractor": "Disabled",
+            "input": {
+              "changed": false,
+              "mismatched": false,
+              "policy": [
+                "Decoded"
+              ],
+              "unbound": false
+            },
+            "producer": {
+              "changed": false,
+              "external": {
+                "configuration": [91, 34, 55, 54, 53, 50, 102, 54, 98, 56, 56, 57, 48, 101, 97, 54, 48, 99, 56, 55, 101, 49, 54, 50, 54, 48, 54, 98, 98, 55, 98, 53, 97, 48, 49, 53, 56, 102, 50, 102, 98, 102, 97, 51, 98, 56, 51, 54, 100, 98, 56, 102, 53, 102, 55, 53, 53, 99, 53, 57, 100, 55, 54, 102, 99, 97, 34, 44, 102, 97, 108, 115, 101, 44, 123, 34, 109, 97, 120, 95, 103, 114, 111, 117, 112, 115, 34, 58, 52, 44, 34, 109, 97, 120, 95, 101, 110, 116, 114, 105, 101, 115, 34, 58, 51, 50, 44, 34, 115, 117, 112, 112, 114, 101, 115, 115, 95, 115, 101, 99, 111, 110, 100, 115, 34, 58, 53, 44, 34, 114, 101, 115, 101, 116, 95, 111, 110, 95, 109, 97, 116, 99, 104, 34, 58, 102, 97, 108, 115, 101, 125, 93],
+                "contract": "detectr.native-logsource",
+                "revision": "1"
+              },
+              "unbound": false
+            },
+            "reusable": true,
+            "routing": null,
+            "rules": [
+              {
+                "Detection": {
+                  "conditions": [
+                    {
+                      "Identifier": "sel"
+                    }
+                  ],
+                  "detections": {
+                    "sel": {
+                      "AllOf": [
+                        [
+                          "E",
+                          {
+                            "String": {
+                              "case_insensitive": true,
+                              "op": "Exact",
+                              "value": "a"
+                            }
+                          },
+                          null
+                        ]
+                      ]
+                    }
+                  },
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "base",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Base"
+                  },
+                  "include_event": false,
+                  "logsource": {
+                    "category": "connection",
+                    "definition": null,
+                    "product": "network",
+                    "service": null
+                  }
+                }
+              },
+              {
+                "Correlation": {
+                  "action": null,
+                  "event_mode": null,
+                  "expression": null,
+                  "fields": null,
+                  "gap": null,
+                  "generate": false,
+                  "group_by": [
+                    {
+                      "Direct": "host"
+                    }
+                  ],
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "count",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Count"
+                  },
+                  "kind": "event_count",
+                  "max_events": null,
+                  "max_group_entries": null,
+                  "metric_fields": [
+                    "event_count",
+                    "sigma_metric"
+                  ],
+                  "percentile": null,
+                  "predicates": [
+                    [
+                      "Gte",
+                      4611686018427387904
+                    ]
+                  ],
+                  "rule_refs": [
+                    "base"
+                  ],
+                  "selector_references": [
+                    [
+                      "base",
+                      "base"
+                    ]
+                  ],
+                  "suppress": null,
+                  "timespan": 10,
+                  "window": "sliding"
+                }
+              }
+            ],
+            "source": {
+              "changed": false,
+              "identity": {
+                "generation": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+                "namespace": "acme",
+                "stream": "logs"
+              }
+            }
+          },
           "event_buffers": {},
           "event_ref_buffers": {
             "count": [
@@ -51,8 +240,11 @@
               ]
             ]
           },
+          "event_sequence": [
+            1
+          ],
           "last_alert": {},
-          "version": 3,
+          "version": 8,
           "windows": {
             "count": [
               [
@@ -76,14 +268,14 @@
       "receipt": {
         "format": "detectr.stream-receipt/1",
         "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
-        "task_sha256": "14d2806e71b8e58a1ca29ca4590ae5f3a61e1d308fadbe35c1a4680cfe5696d0",
+        "task_sha256": "1486ec54e4b2a547c6798a97bb293f6f0fc894dd928cd2e5bbeca548fb84220e",
         "evaluated_at": 100,
         "tenant": "acme",
         "stream_id": "logs",
         "from_offset": 1,
         "to_offset": 2,
-        "predecessor_sha256": "554d55a529c644464392bb45271c82e3f29a283e3ecd251b6545ae6d4d74b1fe",
-        "checkpoint_sha256": "c423901bef67c440cf5bcc26b04081a7d8e9d3770ad686d880e11c1e5ff2bffa",
+        "predecessor_sha256": "c202f40a1725684406d1520049eda1671a9d79ceb1579c61a07e27a31713a33b",
+        "checkpoint_sha256": "702d154fe023b2bb3b5cb378f45f21a10147e7094896568bf08e6dd6430c7089",
         "watermark": 11,
         "processed": 1,
         "matches": [
@@ -119,7 +311,7 @@
       },
       "checkpoint": {
         "format": "detectr.stream-checkpoint/1",
-        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/8",
         "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
         "tenant": "acme",
         "stream_id": "logs",
@@ -130,6 +322,219 @@
           "e1"
         ],
         "state": {
+          "clock": {
+            "Watermark": 11
+          },
+          "contributions": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "inputs": [
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e0"
+                            },
+                            "timestamp": 10
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            1
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 10
+                    },
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e1"
+                            },
+                            "timestamp": 11
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            2
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 11
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "definitions": {
+            "config": {
+              "action_on_match": "alert",
+              "correlation_event_mode": "refs",
+              "emit_detections": false,
+              "max_correlation_events": 8193,
+              "max_group_entries": null,
+              "max_state_entries": 8193,
+              "suppress": 5,
+              "timestamp_fallback": "Skip",
+              "timestamp_fields": []
+            },
+            "events": {
+              "mismatched": false,
+              "policy": [
+                {
+                  "Custom": {
+                    "configuration": [0],
+                    "contract": "detectr.reference-event",
+                    "revision": "2"
+                  }
+                }
+              ]
+            },
+            "extractor": "Disabled",
+            "input": {
+              "changed": false,
+              "mismatched": false,
+              "policy": [
+                "Decoded"
+              ],
+              "unbound": false
+            },
+            "producer": {
+              "changed": false,
+              "external": {
+                "configuration": [91, 34, 55, 54, 53, 50, 102, 54, 98, 56, 56, 57, 48, 101, 97, 54, 48, 99, 56, 55, 101, 49, 54, 50, 54, 48, 54, 98, 98, 55, 98, 53, 97, 48, 49, 53, 56, 102, 50, 102, 98, 102, 97, 51, 98, 56, 51, 54, 100, 98, 56, 102, 53, 102, 55, 53, 53, 99, 53, 57, 100, 55, 54, 102, 99, 97, 34, 44, 102, 97, 108, 115, 101, 44, 123, 34, 109, 97, 120, 95, 103, 114, 111, 117, 112, 115, 34, 58, 52, 44, 34, 109, 97, 120, 95, 101, 110, 116, 114, 105, 101, 115, 34, 58, 51, 50, 44, 34, 115, 117, 112, 112, 114, 101, 115, 115, 95, 115, 101, 99, 111, 110, 100, 115, 34, 58, 53, 44, 34, 114, 101, 115, 101, 116, 95, 111, 110, 95, 109, 97, 116, 99, 104, 34, 58, 102, 97, 108, 115, 101, 125, 93],
+                "contract": "detectr.native-logsource",
+                "revision": "1"
+              },
+              "unbound": false
+            },
+            "reusable": true,
+            "routing": null,
+            "rules": [
+              {
+                "Detection": {
+                  "conditions": [
+                    {
+                      "Identifier": "sel"
+                    }
+                  ],
+                  "detections": {
+                    "sel": {
+                      "AllOf": [
+                        [
+                          "E",
+                          {
+                            "String": {
+                              "case_insensitive": true,
+                              "op": "Exact",
+                              "value": "a"
+                            }
+                          },
+                          null
+                        ]
+                      ]
+                    }
+                  },
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "base",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Base"
+                  },
+                  "include_event": false,
+                  "logsource": {
+                    "category": "connection",
+                    "definition": null,
+                    "product": "network",
+                    "service": null
+                  }
+                }
+              },
+              {
+                "Correlation": {
+                  "action": null,
+                  "event_mode": null,
+                  "expression": null,
+                  "fields": null,
+                  "gap": null,
+                  "generate": false,
+                  "group_by": [
+                    {
+                      "Direct": "host"
+                    }
+                  ],
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "count",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Count"
+                  },
+                  "kind": "event_count",
+                  "max_events": null,
+                  "max_group_entries": null,
+                  "metric_fields": [
+                    "event_count",
+                    "sigma_metric"
+                  ],
+                  "percentile": null,
+                  "predicates": [
+                    [
+                      "Gte",
+                      4611686018427387904
+                    ]
+                  ],
+                  "rule_refs": [
+                    "base"
+                  ],
+                  "selector_references": [
+                    [
+                      "base",
+                      "base"
+                    ]
+                  ],
+                  "suppress": null,
+                  "timespan": 10,
+                  "window": "sliding"
+                }
+              }
+            ],
+            "source": {
+              "changed": false,
+              "identity": {
+                "generation": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+                "namespace": "acme",
+                "stream": "logs"
+              }
+            }
+          },
           "event_buffers": {},
           "event_ref_buffers": {
             "count": [
@@ -153,6 +558,9 @@
               ]
             ]
           },
+          "event_sequence": [
+            2
+          ],
           "last_alert": {
             "count": [
               [
@@ -163,7 +571,7 @@
               ]
             ]
           },
-          "version": 3,
+          "version": 8,
           "windows": {
             "count": [
               [
@@ -188,21 +596,21 @@
       "receipt": {
         "format": "detectr.stream-receipt/1",
         "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
-        "task_sha256": "d58504d005035a2fc1f71286eba52d65a481adaadf3ec15ff889075874a42f42",
+        "task_sha256": "c2b8a3e4ff3ca56331b31a61a9139780dc26cefe360eea60dbf53f09e9d3666e",
         "evaluated_at": 100,
         "tenant": "acme",
         "stream_id": "logs",
         "from_offset": 2,
         "to_offset": 3,
-        "predecessor_sha256": "c423901bef67c440cf5bcc26b04081a7d8e9d3770ad686d880e11c1e5ff2bffa",
-        "checkpoint_sha256": "13a85204f6b8142669a8b24c6bdb1cbd8f5627fc8f61eeb81a7d3bb377f9deca",
+        "predecessor_sha256": "702d154fe023b2bb3b5cb378f45f21a10147e7094896568bf08e6dd6430c7089",
+        "checkpoint_sha256": "0f0a0523ae96b55a832de6f4c40208996ea3f35cb346e9bb0ad3c5be30b9720e",
         "watermark": 12,
         "processed": 1,
         "matches": []
       },
       "checkpoint": {
         "format": "detectr.stream-checkpoint/1",
-        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/8",
         "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
         "tenant": "acme",
         "stream_id": "logs",
@@ -213,6 +621,243 @@
           "e2"
         ],
         "state": {
+          "clock": {
+            "Watermark": 12
+          },
+          "contributions": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "inputs": [
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e0"
+                            },
+                            "timestamp": 10
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            1
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 10
+                    },
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e1"
+                            },
+                            "timestamp": 11
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            2
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 11
+                    },
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e2"
+                            },
+                            "timestamp": 12
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            3
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 12
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "definitions": {
+            "config": {
+              "action_on_match": "alert",
+              "correlation_event_mode": "refs",
+              "emit_detections": false,
+              "max_correlation_events": 8193,
+              "max_group_entries": null,
+              "max_state_entries": 8193,
+              "suppress": 5,
+              "timestamp_fallback": "Skip",
+              "timestamp_fields": []
+            },
+            "events": {
+              "mismatched": false,
+              "policy": [
+                {
+                  "Custom": {
+                    "configuration": [0],
+                    "contract": "detectr.reference-event",
+                    "revision": "2"
+                  }
+                }
+              ]
+            },
+            "extractor": "Disabled",
+            "input": {
+              "changed": false,
+              "mismatched": false,
+              "policy": [
+                "Decoded"
+              ],
+              "unbound": false
+            },
+            "producer": {
+              "changed": false,
+              "external": {
+                "configuration": [91, 34, 55, 54, 53, 50, 102, 54, 98, 56, 56, 57, 48, 101, 97, 54, 48, 99, 56, 55, 101, 49, 54, 50, 54, 48, 54, 98, 98, 55, 98, 53, 97, 48, 49, 53, 56, 102, 50, 102, 98, 102, 97, 51, 98, 56, 51, 54, 100, 98, 56, 102, 53, 102, 55, 53, 53, 99, 53, 57, 100, 55, 54, 102, 99, 97, 34, 44, 102, 97, 108, 115, 101, 44, 123, 34, 109, 97, 120, 95, 103, 114, 111, 117, 112, 115, 34, 58, 52, 44, 34, 109, 97, 120, 95, 101, 110, 116, 114, 105, 101, 115, 34, 58, 51, 50, 44, 34, 115, 117, 112, 112, 114, 101, 115, 115, 95, 115, 101, 99, 111, 110, 100, 115, 34, 58, 53, 44, 34, 114, 101, 115, 101, 116, 95, 111, 110, 95, 109, 97, 116, 99, 104, 34, 58, 102, 97, 108, 115, 101, 125, 93],
+                "contract": "detectr.native-logsource",
+                "revision": "1"
+              },
+              "unbound": false
+            },
+            "reusable": true,
+            "routing": null,
+            "rules": [
+              {
+                "Detection": {
+                  "conditions": [
+                    {
+                      "Identifier": "sel"
+                    }
+                  ],
+                  "detections": {
+                    "sel": {
+                      "AllOf": [
+                        [
+                          "E",
+                          {
+                            "String": {
+                              "case_insensitive": true,
+                              "op": "Exact",
+                              "value": "a"
+                            }
+                          },
+                          null
+                        ]
+                      ]
+                    }
+                  },
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "base",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Base"
+                  },
+                  "include_event": false,
+                  "logsource": {
+                    "category": "connection",
+                    "definition": null,
+                    "product": "network",
+                    "service": null
+                  }
+                }
+              },
+              {
+                "Correlation": {
+                  "action": null,
+                  "event_mode": null,
+                  "expression": null,
+                  "fields": null,
+                  "gap": null,
+                  "generate": false,
+                  "group_by": [
+                    {
+                      "Direct": "host"
+                    }
+                  ],
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "count",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Count"
+                  },
+                  "kind": "event_count",
+                  "max_events": null,
+                  "max_group_entries": null,
+                  "metric_fields": [
+                    "event_count",
+                    "sigma_metric"
+                  ],
+                  "percentile": null,
+                  "predicates": [
+                    [
+                      "Gte",
+                      4611686018427387904
+                    ]
+                  ],
+                  "rule_refs": [
+                    "base"
+                  ],
+                  "selector_references": [
+                    [
+                      "base",
+                      "base"
+                    ]
+                  ],
+                  "suppress": null,
+                  "timespan": 10,
+                  "window": "sliding"
+                }
+              }
+            ],
+            "source": {
+              "changed": false,
+              "identity": {
+                "generation": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+                "namespace": "acme",
+                "stream": "logs"
+              }
+            }
+          },
           "event_buffers": {},
           "event_ref_buffers": {
             "count": [
@@ -240,6 +885,9 @@
               ]
             ]
           },
+          "event_sequence": [
+            3
+          ],
           "last_alert": {
             "count": [
               [
@@ -250,7 +898,7 @@
               ]
             ]
           },
-          "version": 3,
+          "version": 8,
           "windows": {
             "count": [
               [
@@ -276,14 +924,14 @@
       "receipt": {
         "format": "detectr.stream-receipt/1",
         "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
-        "task_sha256": "344c15995423d7214d2ba0d3cfda778186c637aeac0cb62bb9519d4771f17ca6",
+        "task_sha256": "976f487c7716b4e07b786399d8362c19926069b44d3b8fe2ff2321683504e153",
         "evaluated_at": 100,
         "tenant": "acme",
         "stream_id": "logs",
         "from_offset": 3,
         "to_offset": 4,
-        "predecessor_sha256": "13a85204f6b8142669a8b24c6bdb1cbd8f5627fc8f61eeb81a7d3bb377f9deca",
-        "checkpoint_sha256": "fbe5d7c6eda42937b6b0eb84db985821adea4381efa118c0bf9b24599b8da7e5",
+        "predecessor_sha256": "0f0a0523ae96b55a832de6f4c40208996ea3f35cb346e9bb0ad3c5be30b9720e",
+        "checkpoint_sha256": "59ec70f48587bcaaaae242b291260b179dd4ae8d846251a5c58d3e46d8c57bdf",
         "watermark": 16,
         "processed": 1,
         "matches": [
@@ -327,7 +975,7 @@
       },
       "checkpoint": {
         "format": "detectr.stream-checkpoint/1",
-        "state_profile": "detectr.stream/1-rsigma-snapshot/3",
+        "state_profile": "detectr.stream/1-rsigma-snapshot/8",
         "package_sha256": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
         "tenant": "acme",
         "stream_id": "logs",
@@ -338,6 +986,267 @@
           "e3"
         ],
         "state": {
+          "clock": {
+            "Watermark": 16
+          },
+          "contributions": {
+            "count": [
+              [
+                [
+                  "asset"
+                ],
+                {
+                  "inputs": [
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e0"
+                            },
+                            "timestamp": 10
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            1
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 10
+                    },
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e1"
+                            },
+                            "timestamp": 11
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            2
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 11
+                    },
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e2"
+                            },
+                            "timestamp": 12
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            3
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 12
+                    },
+                    {
+                      "events": [
+                        {
+                          "display": {
+                            "event": {
+                              "id": "e3"
+                            },
+                            "timestamp": 16
+                          },
+                          "fields": {
+                            "host": {
+                              "String": "asset"
+                            },
+                            "id": null
+                          },
+                          "identity": [
+                            4
+                          ],
+                          "lookup": null
+                        }
+                      ],
+                      "reference": "base",
+                      "timestamp": 16
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "definitions": {
+            "config": {
+              "action_on_match": "alert",
+              "correlation_event_mode": "refs",
+              "emit_detections": false,
+              "max_correlation_events": 8193,
+              "max_group_entries": null,
+              "max_state_entries": 8193,
+              "suppress": 5,
+              "timestamp_fallback": "Skip",
+              "timestamp_fields": []
+            },
+            "events": {
+              "mismatched": false,
+              "policy": [
+                {
+                  "Custom": {
+                    "configuration": [0],
+                    "contract": "detectr.reference-event",
+                    "revision": "2"
+                  }
+                }
+              ]
+            },
+            "extractor": "Disabled",
+            "input": {
+              "changed": false,
+              "mismatched": false,
+              "policy": [
+                "Decoded"
+              ],
+              "unbound": false
+            },
+            "producer": {
+              "changed": false,
+              "external": {
+                "configuration": [91, 34, 55, 54, 53, 50, 102, 54, 98, 56, 56, 57, 48, 101, 97, 54, 48, 99, 56, 55, 101, 49, 54, 50, 54, 48, 54, 98, 98, 55, 98, 53, 97, 48, 49, 53, 56, 102, 50, 102, 98, 102, 97, 51, 98, 56, 51, 54, 100, 98, 56, 102, 53, 102, 55, 53, 53, 99, 53, 57, 100, 55, 54, 102, 99, 97, 34, 44, 102, 97, 108, 115, 101, 44, 123, 34, 109, 97, 120, 95, 103, 114, 111, 117, 112, 115, 34, 58, 52, 44, 34, 109, 97, 120, 95, 101, 110, 116, 114, 105, 101, 115, 34, 58, 51, 50, 44, 34, 115, 117, 112, 112, 114, 101, 115, 115, 95, 115, 101, 99, 111, 110, 100, 115, 34, 58, 53, 44, 34, 114, 101, 115, 101, 116, 95, 111, 110, 95, 109, 97, 116, 99, 104, 34, 58, 102, 97, 108, 115, 101, 125, 93],
+                "contract": "detectr.native-logsource",
+                "revision": "1"
+              },
+              "unbound": false
+            },
+            "reusable": true,
+            "routing": null,
+            "rules": [
+              {
+                "Detection": {
+                  "conditions": [
+                    {
+                      "Identifier": "sel"
+                    }
+                  ],
+                  "detections": {
+                    "sel": {
+                      "AllOf": [
+                        [
+                          "E",
+                          {
+                            "String": {
+                              "case_insensitive": true,
+                              "op": "Exact",
+                              "value": "a"
+                            }
+                          },
+                          null
+                        ]
+                      ]
+                    }
+                  },
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "base",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Base"
+                  },
+                  "include_event": false,
+                  "logsource": {
+                    "category": "connection",
+                    "definition": null,
+                    "product": "network",
+                    "service": null
+                  }
+                }
+              },
+              {
+                "Correlation": {
+                  "action": null,
+                  "event_mode": null,
+                  "expression": null,
+                  "fields": null,
+                  "gap": null,
+                  "generate": false,
+                  "group_by": [
+                    {
+                      "Direct": "host"
+                    }
+                  ],
+                  "header": {
+                    "custom_attributes": {},
+                    "description": null,
+                    "falsepositives": [],
+                    "id": "count",
+                    "level": null,
+                    "name": null,
+                    "tags": [],
+                    "title": "Count"
+                  },
+                  "kind": "event_count",
+                  "max_events": null,
+                  "max_group_entries": null,
+                  "metric_fields": [
+                    "event_count",
+                    "sigma_metric"
+                  ],
+                  "percentile": null,
+                  "predicates": [
+                    [
+                      "Gte",
+                      4611686018427387904
+                    ]
+                  ],
+                  "rule_refs": [
+                    "base"
+                  ],
+                  "selector_references": [
+                    [
+                      "base",
+                      "base"
+                    ]
+                  ],
+                  "suppress": null,
+                  "timespan": 10,
+                  "window": "sliding"
+                }
+              }
+            ],
+            "source": {
+              "changed": false,
+              "identity": {
+                "generation": "7652f6b8890ea60c87e162606bb7b5a0158f2fbfa3b836db8f5f755c59d76fca",
+                "namespace": "acme",
+                "stream": "logs"
+              }
+            }
+          },
           "event_buffers": {},
           "event_ref_buffers": {
             "count": [
@@ -369,6 +1278,9 @@
               ]
             ]
           },
+          "event_sequence": [
+            4
+          ],
           "last_alert": {
             "count": [
               [
@@ -379,7 +1291,7 @@
               ]
             ]
           },
-          "version": 3,
+          "version": 8,
           "windows": {
             "count": [
               [

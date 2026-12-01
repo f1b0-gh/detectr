@@ -46,9 +46,11 @@ pub(super) fn freeze(
     for groups in snapshot.event_ref_buffers.values_mut() {
         groups.sort_by(|a, b| a.0.0.cmp(&b.0.0));
     }
-    // Value's ordered object maps canonicalize upstream HashMaps, including
-    // temporal rule-hit maps. Event order inside windows is never rearranged.
-    Ok(decode(&encode(&snapshot)?)?)
+    // Upstream maps also occur inside windows and snapshot definitions. A
+    // checkpoint's digest must be stable when serde_json preserves insertion order.
+    let mut state: Value = decode(&encode(&snapshot)?)?;
+    state.sort_all_objects();
+    Ok(state)
 }
 
 pub(super) fn validate(
