@@ -7,9 +7,8 @@ status: stable
 
 # Maintaining Detectr
 
-The native `detectr` crate is the finite detection worker. Two small companion
-crates have separate execution boundaries: `spec-guest` qualifies the shared
-guard, and `triage-guest` runs optional agentic triage in WASI 0.3. Pipelinr owns scheduling,
+The native `detectr` crate is the finite detection worker. Its companion
+`spec-guest` crate qualifies the shared guard. Pipelinr owns scheduling,
 retries, custody and replay. The code is grouped by responsibility so a change to
 package editing, publication or a detection backend can be reviewed in its own module.
 
@@ -89,8 +88,8 @@ a parent under `/tmp/detectr` for direct Cargo invocations.
 
 | Profile | Checks |
 | --- | --- |
-| `quick` | Native package formatting/tests/strict Clippy, Python tooling and triage-host contract tests without services, triage guest formatting |
-| `features` | Tests and strict Clippy for core, authoring, SQL, publication and default builds; native compilation of the guard qualification guest; triage guest native tests and strict Clippy |
+| `quick` | Native package formatting, tests, strict Clippy and Python tooling checks |
+| `features` | Tests and strict Clippy for core, authoring, SQL, publication and default builds, plus native compilation of the guard qualification guest |
 | `lo-spec` | Real verifier execution, native parity and negative qualification controls |
 | `integration` | A selected owned Iceberg campaign: `storage`, `corpus`, `roles` or `conformance`, plus Python table-contract tests |
 
@@ -134,7 +133,7 @@ tool hashes and Cargo/Rust versions. A change in bound inputs fails the run even
 when a command was reused. This is evidence of local inputs, not a reproducible
 container or an attestation of remote service identity. Fixture receipts retain
 remote query/source bindings. Native guest compilation remains distinct from
-actual lo-spec component execution or the WASI 0.3 triage sandbox tests.
+actual lo-spec component execution.
 
 `--build-budget-bytes` optionally rejects excessive target size **between commands**;
 it is not a filesystem quota. `--evidence-budget-bytes` defaults to 16 MiB and
@@ -146,8 +145,7 @@ do not limit Docker images, provisioned tools or transient compiler allocations.
 ## Separate agentic qualification
 
 The native feature matrix does not install or execute Wasmtime, Kumo or a GPU.
-Run the [triage guest and host checks](agentic-triage.md#build-and-qualification)
-with explicitly provisioned artifacts to qualify the mandatory WASI 0.3 boundary.
+Alertr maintains the WASI 0.3 triage guest and its sandbox checks. [Triage qualification](https://github.com/f1b0-gh/alertr/blob/main/docs/triage.md#build-and-qualification)
 Run the [Kumo adapter tests](../adapters/kumo/README.md) without model dependencies;
 real CPU/GPU inference requires its own accepted deployment and assets.
 

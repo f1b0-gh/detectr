@@ -145,8 +145,7 @@ Sigma parsing/matching and package admission are exercised separately by native
 tests and the `detectr spec-observe INPUT` comparison command. The
 [complete scenario profiles](specification-profiles.md) also expose full citations,
 streaming checkpoints and IOC sequences, with independently declared expected
-results. Run those scenario profiles natively; they are separate from this guard-only
-component and from the [agentic triage sandbox](agentic-triage.md).
+results. Run those scenario profiles natively.
 This guard profile does not qualify those scenarios, SQL, live CTI/CMDB providers,
 Kumo or end-to-end delivery. Its narrower scope is recorded in every association.
 

@@ -7,9 +7,8 @@ status: stable
 
 # Optional Kumo worker
 
-This native inference service does not execute agent tools. Agentic callers use
-the mandatory [WASI 0.3 triage boundary](../../docs/agentic-triage.md); CPU/GPU
-model execution stays outside that guest.
+The Kumo worker runs CPU/GPU inference as a native service. Alertr runs the sandboxed
+policy that can request advice. [Alertr triage guide](https://github.com/f1b0-gh/alertr/blob/main/docs/triage.md)
 
 `worker.py` consumes one `detectr.advice-wire/2` JSON document from stdin and
 returns one `detectr.advice-response/2` document on stdout. The response binds
