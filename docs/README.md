@@ -8,7 +8,7 @@ status: stable
 # Detectr documentation
 
 These guides describe the implemented contracts. Detection and correlation use
-native RSigma/RSigma-Antalya. Optional agentic triage requires a WASI 0.3 sandbox;
+native RSigma/RSigma-Antalya. Alertr runs optional triage in a WASI 0.3 sandbox;
 Kumo CPU/GPU inference remains a separate native service. Designs, experiments
 and execution records belong in ignored `local/`.
 
@@ -27,7 +27,7 @@ and execution records belong in ignored `local/`.
 | Validate reviewed conclusions and evidence | [Decisions](decisions.md) |
 | Attach analyst guidance and pinned references | [Guidance](guidance.md) |
 | Prepare/check optional Kumo advice | [Advice](advice.md) |
-| Enable mandatory sandboxed agentic steps | [Agentic triage](agentic-triage.md) |
+| Run a sandboxed triage policy | [Alertr triage](https://github.com/f1b0-gh/alertr/blob/main/docs/triage.md) |
 | Author and associate lo-spec guard qualifications | [Specifications](specifications.md) |
 | Observe native matching, streaming and IOC scenarios | [Scenario profiles](specification-profiles.md) |
 | Build, inspect and validate components | [Maintenance](maintenance.md) |
@@ -38,7 +38,7 @@ and execution records belong in ignored `local/`.
 | --- | --- | --- |
 | `detectr` | Native Rust | Matching, correlation, evidence assessment and bounded command adapters |
 | `spec-guest` | Pure async lo-spec component | Guard-only qualification; no Sigma matching or host I/O |
-| `triage-guest` + triage host | WASI 0.3 command | Optional finite policy; validated proposals, no direct tool execution |
+| Alertr triage host and reference guest | WASI 0.3 command | Optional finite policy; validated proposals, no direct tool execution |
 | Kumo worker | Native Python/PyTorch, CPU or CUDA | Bounded inference from accepted local weights |
 
 Older wire versions explicitly listed in the guides remain supported; a higher

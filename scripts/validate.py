@@ -199,8 +199,6 @@ def execute(args, run):
         run.command('fmt', cargo + ['fmt', '-p', 'detectr', '--', '--check'])
         run.command('tests', cargo + ['test'] + locked)
         run.command('python', [sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_*support.py'])
-        run.command('triage-contracts', [sys.executable, '-m', 'unittest', 'discover', '-s', 'adapters/triage/tests', '-p', 'test_host.py'])
-        run.command('triage-fmt', ['cargo', 'fmt', '--manifest-path', ROOT / 'triage-guest/Cargo.toml', '--check'])
         for suite in ['test_validation.py', 'test_fixture_discovery.py', 'test_build_spec_component.py', 'test_validation_stages.py', 'test_conformance_report.py']:
             run.command(suite[:-3].replace('_','-'), [sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', suite])
         run.command('clippy', cargo + ['clippy'] + locked + ['--all-targets', '--no-deps', '--', '-D', 'warnings'])
@@ -212,9 +210,6 @@ def execute(args, run):
             run.command(label + '-tests', cargo + ['test'] + locked + flags)
             run.command(label + '-clippy', cargo + ['clippy'] + locked + flags + ['--all-targets', '--no-deps', '--', '-D', 'warnings'])
         run.command('guest', cargo + ['check', '--offline', '--locked', '--manifest-path', ROOT / 'spec-guest/Cargo.toml'])
-        triage = ['--locked', '--offline', '--manifest-path', ROOT / 'triage-guest/Cargo.toml']
-        run.command('triage-tests', cargo + ['test'] + triage)
-        run.command('triage-clippy', cargo + ['clippy'] + triage + ['--all-targets', '--no-deps', '--', '-D', 'warnings'])
     elif args.profile == 'lo-spec':
         data=run.path/'data'/args.profile;data.mkdir()
         run.command('lo-spec', [sys.executable, ROOT/'scripts/check-specifications.py',

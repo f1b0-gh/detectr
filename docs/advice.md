@@ -274,22 +274,9 @@ Pipelinr still needs deployment/task wiring, authorized dispatch, custody and
 failure/replay integration. The worker and Detectr CLI do not implement these
 orchestration responsibilities.
 
-## Native detection and mandatory agentic sandboxing
+## Sandboxed triage
 
-RSigma detection and correlation stay native. Retained-match preparation and
-response validation are native bounded operations; they do not execute agent
-tools. Kumo CPU/GPU inference remains an external native resource service.
-
-The optional [agentic triage adapter](agentic-triage.md) **requires WASI 0.3**.
-It admits a pinned command component, enforces capability and execution limits,
-and validates its proposals before returning them to the accepting host. Missing
-or incompatible sandboxes fail with no native fallback. Agentic activation uses
-`detectr.triage-config/1`; numerical preparation uses `detectr.advice-config/1`.
-The current reference policy requests one consultation then completes advisory
-work. It never dismisses findings or directly executes a tool.
-
-The triage guest excludes RSigma, and PyTorch is not inside Wasm. Scheduling,
-authorized model dispatch and replay acceptance remain host responsibilities.
+Detectr prepares the numerical advice request with `detectr.advice-config/1` and validates the model response. For a sandboxed policy step, pass the admitted request to `alertr triage` with its pinned `detectr.triage-config/1` configuration. Pipelinr owns dispatch and replay. [Alertr triage guide](https://github.com/f1b0-gh/alertr/blob/main/docs/triage.md)
 
 ## Experiment settings and skewed cohorts
 

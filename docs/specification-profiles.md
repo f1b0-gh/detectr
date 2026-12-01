@@ -105,8 +105,7 @@ An exceeded bound refuses the whole observation.
 The CLI executes these profiles natively. They call the production matcher,
 streaming and IOC APIs with supplied finite inputs. The separate lo-spec
 [guard component](specifications.md) qualifies evidence and decision logic only;
-it does not execute these detection scenarios. The WASI 0.3
-[agentic triage guest](agentic-triage.md) also does not execute detection.
+it does not execute these detection scenarios.
 
 The inventory in `examples/specification-profiles/cases.json` lists 36 cases with
 complete `*.expected.json` results. Their semantic outcomes are explicitly
@@ -127,7 +126,7 @@ The `authoring` feature also retains `runtime-inventory` and `qualify-runtime` f
 independently accepted `detectr.runtime-specification/1` evidence bundles. These
 are read-only custody checks, not a component builder or an alternative detection
 engine. Use native scenario tests for the current implementation. An accepted
-component/report identity does not transfer to native code or to the triage guest.
+component/report identity does not transfer to native code.
 
 Inventory the complete retained specs directory:
 

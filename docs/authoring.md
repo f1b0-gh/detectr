@@ -185,5 +185,5 @@ including eight checks and sixteen guide bindings, also apply.
 The authoring format is a closed declaration of rules, evidence checks, guidance,
 policies and optional reviewed examples. It does not execute guide instructions,
 provide a task graph or grant tool access. Optional [Kumo advice](advice.md) uses
-separate accepted inputs; [agentic triage](agentic-triage.md) has its own mandatory
-WASI 0.3 boundary. Pipelinr owns task orchestration.
+separate accepted inputs. Alertr runs optional triage policies in WASI 0.3.
+Pipelinr owns task orchestration. [Alertr triage guide](https://github.com/f1b0-gh/alertr/blob/main/docs/triage.md)
