@@ -5,6 +5,7 @@ use super::{
     require,
 };
 use crate::contracts::codec::{digest, encode};
+use crate::findings::candidate_id;
 use crate::{Batch, Package, contracts::is_sha256, evaluate};
 use enrichr::valid_text;
 use serde::{Deserialize, Serialize};
@@ -150,12 +151,15 @@ impl AdviceRequest {
         let context = admitted(context, context_sha256)?;
         bounded_batch_values(batch)?;
         let receipt = evaluate(package, batch)?;
-        let bytes = encode(&receipt)?;
-        let retained = RetainedMatches::admit(&bytes, &digest(&bytes), batch)?;
+        let retained = RetainedMatches {
+            pin: digest(&encode(&receipt)?),
+            receipt,
+        };
+        let native = retained.validate(batch)?;
         Self::prepared(
             profile,
             &retained,
-            batch,
+            &native,
             context,
             context_sha256,
             num_estimators,
@@ -172,12 +176,12 @@ impl AdviceRequest {
         context_sha256: &str,
         num_estimators: u8,
     ) -> Result<Self, AdviceError> {
-        retained.validate(batch)?;
+        let native = retained.validate(batch)?;
         let context = admitted(context, context_sha256)?;
         Self::prepared(
             profile,
             retained,
-            batch,
+            &native,
             context,
             context_sha256,
             num_estimators,
@@ -349,23 +353,6 @@ impl AdviceRequest {
         Ok(wire)
     }
 }
-fn candidate_id(
-    tenant: &str,
-    package: &str,
-    rule: &str,
-    event: &str,
-    at: u64,
-) -> Result<String, AdviceError> {
-    Ok(digest(&encode(&(
-        "detectr.advice-candidate/1",
-        tenant,
-        package,
-        rule,
-        event,
-        at,
-    ))?))
-}
-
 // This is a logical deployment name, not a URL parser. Host configuration owns endpoints.
 fn logical_rs(value: &str) -> bool {
     let atom = |s: &str| {

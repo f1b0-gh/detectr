@@ -17,6 +17,8 @@ pub use decision::{
 };
 #[cfg(feature = "sql")]
 pub use decision::{decide_sql, decide_sql_correlation};
+mod findings;
+pub use findings::finding_publications;
 pub mod guidance;
 pub use guidance::{
     AnalystGuide, BoundGuide, GuideBinding, GuideIndex, GuideKind, GuideReference,

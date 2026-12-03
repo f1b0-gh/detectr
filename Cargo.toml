@@ -25,6 +25,7 @@ path = "src/bin/publication-plan.rs"
 required-features = ["publication"]
 
 [dependencies]
+detectr-finding-contract = { version = "=0.1.0", path = "finding-contract" }
 rsigma-data = { path = "../rsigma-antalya/rsigma-data", optional = true }
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
 antalya-rs = { version = "=0.1.1", path = "../antalya-rs", optional = true, default-features = false, features = ["arrow"] }

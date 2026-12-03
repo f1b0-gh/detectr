@@ -292,3 +292,15 @@ per-class precision/recall/F1, macro-F1 and balanced accuracy alongside accuracy
 A majority-class predictor can have high accuracy while missing every minority
 class; missing class support remains explicit. These metrics do not establish
 production attack prevalence, calibration or GUIDE inference qualification.
+
+## Publish findings and checked advice
+
+Run `detectr finding-publications RECEIPT RECEIPT_SHA BATCH` with the original match
+receipt, its accepted digest and the original batch. The output array contains one
+`detectr.finding-publication/1` finding per matched rule and occurrence, in receipt
+order. A receipt with zero matches produces an empty array.
+
+Run `detectr advice-publications PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA`
+to publish checked scores against those findings. Each score references the original
+candidate and finding publication. Both commands use the same v1 identity contract
+as Alertr. [Finding contract](../finding-contract/src/lib.rs)
