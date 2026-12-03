@@ -104,6 +104,12 @@ pub(super) fn run(args: &[String]) -> Result<bool, CliError> {
                 &AdviceRequest::admit(&read(Path::new(request))?, request_pin, &profile)?.wire()?,
             )?;
         }
+        ("advice-publications", [request, request_pin, response, response_pin]) => {
+            let request = AdviceRequest::admit(&read(Path::new(request))?, request_pin, &profile)?;
+            super::write_publications(
+                &request.advice_publications(&read(Path::new(response))?, response_pin)?,
+            )?;
+        }
         ("advice-check", [request, request_pin, response, response_pin]) => {
             let request = AdviceRequest::admit(&read(Path::new(request))?, request_pin, &profile)?;
             write_stdout(&request.check_response(&read(Path::new(response))?, response_pin)?)?;

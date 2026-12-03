@@ -31,6 +31,16 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
         ))?)?)?;
         return Ok(());
     }
+    if let [command, receipt, pin, batch] = args
+        && command == "finding-publications"
+    {
+        let rows = detectr::finding_publications(
+            &read(Path::new(receipt))?,
+            pin,
+            &decode(&read(Path::new(batch))?)?,
+        )?;
+        return write_publications(&rows);
+    }
     if advice::run(args)? {
         return Ok(());
     }
@@ -123,6 +133,17 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
     Ok(())
 }
 
+// A full native receipt can expand beyond the single-artifact codec ceiling.
+// All rows have been validated before opening stdout. The native task ceiling
+// bounds row count. The closed fields, text and class limits bound each row.
+fn write_publications(rows: &[serde_json::Value]) -> Result<(), CliError> {
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    serde_json::to_writer(&mut out, rows).map_err(enrichr::Error::from)?;
+    out.write_all(b"\n").map_err(enrichr::Error::from)?;
+    out.flush().map_err(enrichr::Error::from)?;
+    Ok(())
+}
+
 fn guide_command(args: &[String]) -> Result<(), Error> {
     let [command, package_path, rule_id, guide_path, rest @ ..] = args else {
         return Err(Error::Contract(Violation::Arguments));
@@ -182,6 +203,8 @@ pub(super) fn help() -> String {
         "       detectr advice-prepare --config CONFIG CONFIG_SHA [PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA [V1_ESTIMATORS]]",
         "       detectr advice-prepare PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA ESTIMATORS",
         "       detectr advice-wire PROFILE PROFILE_SHA REQUEST REQUEST_SHA",
+        "       detectr finding-publications RECEIPT RECEIPT_SHA BATCH",
+        "       detectr advice-publications PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA",
         "       detectr advice-check PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA",
         "       detectr advice-unavailable PROFILE PROFILE_SHA REQUEST REQUEST_SHA REASON",
         "       detectr inspect PACKAGE",

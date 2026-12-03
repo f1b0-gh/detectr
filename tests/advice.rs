@@ -764,3 +764,6 @@ mod dispatch;
 
 #[path = "advice/config_file.rs"]
 mod config_file;
+
+#[path = "advice/publications.rs"]
+mod publications;

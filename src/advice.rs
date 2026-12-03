@@ -2,6 +2,7 @@
 mod config;
 mod contract;
 mod features;
+mod publications;
 mod receipt;
 mod response;
 pub use config::{AdviceConfig, AdvicePreparation};
