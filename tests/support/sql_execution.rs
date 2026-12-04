@@ -15,7 +15,7 @@ pub enum Error {
     Response {
         query_id: String,
         #[source]
-        cause: rsigma_antalya_runner::execution::RunError,
+        cause: Box<rsigma_antalya_runner::execution::RunError>,
     },
     #[error("catalog failed")]
     Catalog(#[from] rsigma_antalya_runner::catalog::CatalogError),
@@ -55,7 +55,7 @@ pub async fn execute(
         .await
         .map_err(|cause| Error::Response {
             query_id: recovery.query_id().to_owned(),
-            cause,
+            cause: Box::new(cause),
         })?
         == RunState::Running
     {}

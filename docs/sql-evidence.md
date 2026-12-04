@@ -46,7 +46,7 @@ The host library flow is:
    source, package, deployment and descriptor as replay dependencies.
 6. Admit `RetainedSqlEvents` from the same sealed source with the independently
    accepted SHA-256. Project the fields needed by checks and preserve exact
-   event IDs and microseconds. The host authenticates this field provenance.
+   event IDs and timestamps in the window’s precision. The host authenticates this field provenance.
 7. Call `result.assessment_inputs(&package, &events, evaluated_at)`. It returns
    one `SqlCorrelationAssessmentInput` per correlation occurrence. Retain these
    inputs before releasing the in-memory result; restore them later with
@@ -64,7 +64,7 @@ cannot supply their event evidence. SQL evidence execution is a library API;
 
 ## What is retained
 
-`detectr.sql-evidence/1` contains the original SQL receipt, run descriptor and
+The evidence bundle (`detectr.sql-evidence/1` for microseconds or `detectr.sql-evidence/2` for nanoseconds) contains the original SQL receipt, run descriptor and
 occurrences. Each occurrence retains the upstream match envelope, aggregate and
 canonical contribution manifest. References use `inline-sha256:<digest>` to
 address manifest content within this bundle. They do not claim an external object
@@ -79,7 +79,7 @@ wrong timestamp, conflicting event identity or wrong source refuses the entire
 input set. No event is silently dropped or replaced by the group/anchor.
 
 The original cutoff is explicit and must cover the SQL evaluation endpoint and
-all contributing events. Observations retain microseconds; Enrichr interval checks
+all contributing events. Observations retain the exact timestamp from each source. Enrichr interval checks
 use the existing whole-second conversion. Resume keeps the same cutoff and input.
 Refreshing evidence under a new cutoff is separately admitted work.
 

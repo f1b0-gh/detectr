@@ -24,6 +24,15 @@ const NANO_PROFILE: &str = "detectr.stream/3-unix-nanos-rsigma-snapshot/8";
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const MAX_TIME: u64 = (i64::MAX / 2) as u64;
 
+fn stream_match_id(nanos: bool, identity: impl Serialize) -> Result<String, Error> {
+    // Equal numeric ticks from different time units identify different matches.
+    if nanos {
+        Ok(digest(&encode(&(NANO_PROFILE, identity))?))
+    } else {
+        Ok(digest(&encode(&identity)?))
+    }
+}
+
 fn watermark_limit(profile: &str) -> u64 {
     match profile {
         STRICT_PROFILE => UnixNanos::MAX_WHOLE_SECOND.get(),
@@ -325,13 +334,7 @@ pub fn run_stream(
                 &rule_id,
                 &correlation,
             );
-            // Older receipts and their match IDs are immutable. Separate the
-            // new unit so numerically equal seconds and nanoseconds cannot alias.
-            let id = if profile == NANO_PROFILE {
-                digest(&encode(&(NANO_PROFILE, identity))?)
-            } else {
-                digest(&encode(&identity)?)
-            };
+            let id = stream_match_id(profile == NANO_PROFILE, identity)?;
             matches.push(StreamMatch {
                 id,
                 rule_id,

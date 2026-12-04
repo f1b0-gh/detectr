@@ -23,7 +23,7 @@ enum Error {
     Response {
         query_id: String,
         #[source]
-        cause: rsigma_antalya_runner::execution::RunError,
+        cause: Box<rsigma_antalya_runner::execution::RunError>,
     },
     #[error("catalog failed")]
     Catalog(#[from] rsigma_antalya_runner::catalog::CatalogError),
@@ -76,7 +76,7 @@ async fn execute(
         .await
         .map_err(|cause| Error::Response {
             query_id: recovery.query_id().to_owned(),
-            cause,
+            cause: Box::new(cause),
         })?
         == RunState::Running
     {}
@@ -149,11 +149,11 @@ async fn qualify() -> Result {
             selection: network,
         },
     ];
-    let base = 1_716_811_200_000_000i64;
+    let base = 1_716_811_200_000_000_000i64;
     let source = |snapshot: &str| {
         json!({"version":1,"source":{"dataset":"mixed.events","tenant":"dmz","tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{
       "database":"rsigma_ice","table":"logs.detectr_roles","columns":columns,"version":{"kind":"iceberg","table_uuid":meta["table_uuid"],"snapshot_id":meta[snapshot]}}]},
-      "window":{"from":base,"to":base+1_000_000,"history":1_000_000,"scan_from":base-1_000_000,"as_of":base+999_999}})
+      "window":{"unit":"nanoseconds","from":base,"to":base+1_000_000_000,"history":1_000_000_000,"scan_from":base-1_000_000_000,"as_of":base+999_999_999}})
     };
     let mut reports = Vec::new();
     for (snapshot, target, condition, cutoff, groups) in [
@@ -179,7 +179,7 @@ async fn qualify() -> Result {
     ] {
         let mut manifest = source(snapshot);
         if cutoff == 2_000_000 {
-            manifest["window"] = json!({"from":base+1_000_000,"to":base+cutoff,"history":1_000_000,"scan_from":base,"as_of":base+cutoff-1});
+            manifest["window"] = json!({"unit":"nanoseconds","from":base+1_000_000_000,"to":base+cutoff*1000,"history":1_000_000_000,"scan_from":base,"as_of":base+cutoff*1000-1});
         }
         let task = prepare_sql_roles(&package(target, condition)?, &manifest, &plan, &roles)?
             .into_iter()

@@ -56,9 +56,8 @@ def main():
     args=parser.parse_args()
     work=helpers.owned_directory(args.work,empty=True)
     helpers.require_budget(helpers.RESERVATION_BYTES,args.data_budget_bytes)
-    import pyarrow as pa
     from pyiceberg.schema import Schema
-    from pyiceberg.types import NestedField, StringType, TimestamptzType
+    from pyiceberg.types import NestedField, StringType, TimestamptzNanoType
     from pyiceberg.partitioning import PartitionField, PartitionSpec
     from pyiceberg.transforms import HourTransform, BucketTransform
     root=Path(__file__).resolve().parents[1]
@@ -80,39 +79,38 @@ def main():
     selection={key:receipt[key] for key in ['mapping','schema_sha256','implementation_sha256']}
     selection['profile']='sysmon/1'
     fields=['tenant','event_id','ts','process.executable',*selection,'normalized_record_id']
-    schema=Schema(*[NestedField(i+1,k,TimestamptzType() if k=='ts' else StringType(),required=True) for i,k in enumerate(fields)])
-    arrow=pa.schema([pa.field(k,pa.timestamp('us',tz='UTC') if k=='ts' else pa.string(),nullable=False) for k in fields])
+    schema=Schema(*[NestedField(i+1,k,TimestamptzNanoType() if k=='ts' else StringType(),required=True) for i,k in enumerate(fields)])
     spec=PartitionSpec(PartitionField(source_id=schema.find_field('ts').field_id,field_id=1000,transform=HourTransform(),name='event_hour'),
         PartitionField(source_id=schema.find_field('tenant').field_id,field_id=1001,transform=BucketTransform(4),name='tenant_bucket'))
     def rows(values):
         output=[]
         for value in values:
-            row={'tenant':'dmz','event_id':value['id'],'ts':value['at_us'],'process.executable':value['executable'],**selection}
+            row={'tenant':'dmz','event_id':value['id'],'ts':value['at_us']*1000,'process.executable':value['executable'],**selection}
             row['normalized_record_id']=hashlib.sha256(json.dumps([row,value['representation']],sort_keys=True).encode()).hexdigest()
             output.append(row)
         return output
     def hot(name,records):
-        columns=','.join(f"`{k}` "+("DateTime64(6,'UTC')" if k=='ts' else 'String') for k in fields)
+        columns=','.join(f"`{k}` "+("DateTime64(9,'UTC')" if k=='ts' else 'String') for k in fields)
         query(f'CREATE TABLE detectr_conformance.{name} ({columns}) ENGINE=MergeTree ORDER BY (tenant,event_id)')
         serialized=[]
         for row in records:
-            instant=datetime.fromtimestamp(row['ts']//1_000_000,tz=timezone.utc)
-            serialized.append(json.dumps(dict(row,ts=instant.strftime('%Y-%m-%d %H:%M:%S')+f".{row['ts']%1_000_000:06d}")))
+            instant=datetime.fromtimestamp(row['ts']//1_000_000_000,tz=timezone.utc)
+            serialized.append(json.dumps(dict(row,ts=instant.strftime('%Y-%m-%d %H:%M:%S')+f".{row['ts']%1_000_000_000:09d}")))
         query(f'INSERT INTO detectr_conformance.{name} FORMAT JSONEachRow\n'+'\n'.join(serialized)+'\n')
     metadata={'selection':selection,'tables':{}}
     for case in corpus['cases']:
         budget()
         name=case['id']
         if not name.isalpha():raise ValueError('unsafe fixture identifier')
-        table=catalog.create_table(('logs',f'conformance_{name}'),schema=schema,partition_spec=spec,properties={'format-version':'2','write.parquet.compression-codec':'zstd'})
+        table=catalog.create_table(('logs',f'conformance_{name}'),schema=schema,partition_spec=spec,properties={'format-version':'3','write.parquet.compression-codec':'zstd'})
         initial=rows(case['rows'])
-        table.append(pa.Table.from_pylist(initial,schema=arrow))
-        entry={'table_uuid':str(table.metadata.table_uuid),'initial':table.current_snapshot().snapshot_id,
+        table.append(initial)
+        entry={'table_uuid':str(table.read().metadata.table_uuid),'initial':table.read().current_snapshot().snapshot_id,
             'catalog_url':url.rsplit('/',1)[0]+f'/conformance_{name}'}
         hot(name+'_initial',initial)
         if 'late' in case:
-            late=rows(case['late']);table.append(pa.Table.from_pylist(late,schema=arrow))
-            entry['late']=table.current_snapshot().snapshot_id
+            late=rows(case['late']);table.append(late)
+            entry['late']=table.read().current_snapshot().snapshot_id
             hot(name+'_late',initial+late)
         metadata['tables'][name]=entry
         budget()

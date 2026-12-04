@@ -229,8 +229,9 @@ fn source_context(
         tenant: text("tenant")?,
         dataset: text("dataset")?,
         window: manifest["window"].clone(),
-        from: window.from_micros(),
-        to: window.to_micros(),
+        nanoseconds: window.is_nanoseconds(),
+        from: window.from_ticks(),
+        to: window.to_ticks(),
         limits: crate::TaskLimits::default(),
     };
     Ok((source, window, context))

@@ -40,11 +40,12 @@ pub fn prepare_sql_evidence(
         return Err(Error::Contract(Violation::Package));
     }
     let deployment = Deployment::compile(config, &package.rules_yaml)?;
-    let mut intervals = deployment.schedule().backfill(
-        window.from_micros(),
-        window.to_micros(),
-        window.to_micros(),
-    )?;
+    let schedule = deployment.schedule();
+    let mut intervals = if window.is_nanoseconds() {
+        schedule.backfill_nanos(window.from_ticks(), window.to_ticks(), window.to_ticks())?
+    } else {
+        schedule.backfill(window.from_ticks(), window.to_ticks(), window.to_ticks())?
+    };
     let interval = intervals
         .next()
         .ok_or(Error::Contract(Violation::Source))??;
@@ -154,7 +155,11 @@ impl SqlEvidenceBinding {
             return Err(Error::Contract(Violation::Evidence));
         }
         let output = SqlEvidenceResult {
-            format: "detectr.sql-evidence/1",
+            format: if self.binding.context.nanoseconds {
+                "detectr.sql-evidence/2"
+            } else {
+                "detectr.sql-evidence/1"
+            },
             receipt,
             run,
             occurrences,

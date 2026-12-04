@@ -74,11 +74,11 @@ async fn qualify() -> Result {
     let plan = ProjectionPlan::admit(include_bytes!("fixtures/normalizr-v3/projection.json"))?;
     let current: CorpusSelection = serde_json::from_value(meta["current_selection"].clone())?;
     let old: CorpusSelection = serde_json::from_value(meta["old_selection"].clone())?;
-    let base = 1_716_811_200_000_000i64;
+    let base = 1_716_811_200_000_000_000i64;
     let source = |snapshot: &str| {
         json!({"version":1,"source":{"dataset":"mixed.events","tenant":"dmz","tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{
   "database":"rsigma_ice","table":"logs.detectr_corpus","columns":columns,"version":{"kind":"iceberg","table_uuid":meta["table_uuid"],"snapshot_id":meta[snapshot]}}]},
-  "window":{"from":base,"to":base+1_000_000,"history":1_000_000,"scan_from":base-1_000_000,"as_of":base+999_999}})
+  "window":{"unit":"nanoseconds","from":base,"to":base+1_000_000_000,"history":1_000_000_000,"scan_from":base-1_000_000_000,"as_of":base+999_999_999}})
     };
     let p = package("tool.exe")?;
     let mut reports = Vec::new();
@@ -116,6 +116,20 @@ async fn qualify() -> Result {
     let zero = execute(&mut runner, task, &endpoint, false).await?;
     assert_eq!(zero["result_rows"], 0);
     reports.push(json!({"snapshot":"late","selection":current,"receipt":zero}));
+    for (ns, id) in [(base + 100_000_789, "s1"), (base + 100_000_790, "late")] {
+        let mut narrow = source("late");
+        narrow["window"] = json!({"unit":"nanoseconds","from":ns,"to":ns+1,"as_of":ns,
+            "history":1_000_000_000,"scan_from":ns-1_000_000_000});
+        let task = prepare_sql_selected(&p, &narrow, &plan, &current)?
+            .into_iter()
+            .find(|t| t.query().rule_id() == "tool")
+            .ok_or(Error::Fixture)?;
+        let receipt = execute(&mut runner, task, &endpoint, false).await?;
+        assert_eq!(receipt["result_rows"], 1);
+        assert_eq!(receipt["matches"][0]["event_id"], id);
+        assert_eq!(receipt["matches"][0]["event_time_nanos"], ns);
+        reports.push(json!({"snapshot":"late","selection":current,"receipt":receipt}));
+    }
     // Both a detection and a correlation must refuse selected conflicting identity,
     // even though the injected competing payload does not match the Sigma predicate.
     let mut refusals = Vec::new();

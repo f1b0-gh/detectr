@@ -28,6 +28,8 @@ pub(super) struct EventProjection {
 pub(super) struct RetainedEvent {
     pub(super) id: String,
     pub(super) event_time_micros: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) event_time_nanos: Option<i64>,
     pub(super) fields: Map<String, Value>,
 }
 
@@ -49,7 +51,10 @@ impl RetainedSqlEvents {
         {
             return Err(Error::Contract(Violation::Source));
         }
-        if projection.format != "detectr.sql-events/1" {
+        if !matches!(
+            projection.format.as_str(),
+            "detectr.sql-events/1" | "detectr.sql-events/2"
+        ) {
             return Err(Error::Contract(Violation::Version));
         }
         if projection.events.len() > projection.limits.max_events() {
@@ -57,6 +62,11 @@ impl RetainedSqlEvents {
         }
         let mut ids = BTreeSet::new();
         for event in &projection.events {
+            validate_precision(
+                projection.format == "detectr.sql-events/2",
+                event.event_time_micros,
+                event.event_time_nanos,
+            )?;
             if !valid_text(&event.id) || !ids.insert(&event.id) || !valid_fields(&event.fields) {
                 return Err(Error::Contract(Violation::Event));
             }
@@ -77,6 +87,8 @@ pub struct SqlObservation {
     pub rule_id: String,
     pub event_id: String,
     pub event_time_micros: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_time_nanos: Option<i64>,
     pub sql_receipt_sha256: String,
     pub retained_events_sha256: String,
 }
@@ -137,7 +149,11 @@ impl SqlAssessmentInput {
             evaluated_at: doc.evaluated_at,
             events: vec![crate::decision::DecisionEvent {
                 id: &obs.event_id,
-                at: evidence_time(obs.event_time_micros, doc.evaluated_at)?,
+                at: observation_seconds(
+                    obs.event_time_micros,
+                    obs.event_time_nanos,
+                    doc.evaluated_at,
+                )?,
                 fields: &doc.fields,
             }],
         })
@@ -150,9 +166,17 @@ impl SqlAssessmentInput {
     fn validate(&self) -> Result<(), Error> {
         let doc = &self.document;
         let obs = &doc.observation;
-        if doc.format != "detectr.sql-assessment-input/1" {
+        if !matches!(
+            doc.format.as_str(),
+            "detectr.sql-assessment-input/1" | "detectr.sql-assessment-input/2"
+        ) {
             return Err(Error::Contract(Violation::Version));
         }
+        validate_precision(
+            doc.format == "detectr.sql-assessment-input/2",
+            obs.event_time_micros,
+            obs.event_time_nanos,
+        )?;
         if [
             &obs.id,
             &obs.package_sha256,
@@ -170,7 +194,11 @@ impl SqlAssessmentInput {
         {
             return Err(Error::Contract(Violation::Evidence));
         }
-        evidence_time(obs.event_time_micros, doc.evaluated_at)?;
+        observation_seconds(
+            obs.event_time_micros,
+            obs.event_time_nanos,
+            doc.evaluated_at,
+        )?;
         Ok(())
     }
 }
@@ -190,7 +218,8 @@ impl SqlResultBinding {
         if projection.events.len() > self.descriptor().limits.max_events() {
             return Err(Error::Contract(Violation::Limit));
         }
-        if projection.source_sha256 != receipt.source_sha256
+        if (projection.format == "detectr.sql-events/2") != self.context.nanoseconds
+            || projection.source_sha256 != receipt.source_sha256
             || projection.tenant != receipt.tenant
             || projection.dataset != receipt.dataset
         {
@@ -204,13 +233,20 @@ impl SqlResultBinding {
                 .iter()
                 .find(|event| event.id == hit.event_id)
                 .ok_or(Error::Contract(Violation::Event))?;
-            if event.event_time_micros != hit.event_time_micros {
+            if event.event_time_micros != hit.event_time_micros
+                || event.event_time_nanos != hit.event_time_nanos
+            {
                 return Err(Error::Contract(Violation::Event));
             }
-            evidence_time(hit.event_time_micros, evaluated_at)?;
+            observation_seconds(hit.event_time_micros, hit.event_time_nanos, evaluated_at)?;
             let input = SqlAssessmentInput {
                 document: AssessmentDocument {
-                    format: "detectr.sql-assessment-input/1".into(),
+                    format: if self.context.nanoseconds {
+                        "detectr.sql-assessment-input/2"
+                    } else {
+                        "detectr.sql-assessment-input/1"
+                    }
+                    .into(),
                     observation: SqlObservation {
                         id: hit.id.clone(),
                         package_sha256: receipt.package_sha256.clone(),
@@ -221,6 +257,7 @@ impl SqlResultBinding {
                         rule_id: receipt.rule_id.clone(),
                         event_id: hit.event_id.clone(),
                         event_time_micros: hit.event_time_micros,
+                        event_time_nanos: hit.event_time_nanos,
                         sql_receipt_sha256: receipt_pin.clone(),
                         retained_events_sha256: events.pin.clone(),
                     },
@@ -255,7 +292,11 @@ pub fn assess_sql(
             tenant: &observation.tenant,
             rule_id: &observation.rule_id,
             fields: &doc.fields,
-            event_at: evidence_time(observation.event_time_micros, doc.evaluated_at)?,
+            event_at: observation_seconds(
+                observation.event_time_micros,
+                observation.event_time_nanos,
+                doc.evaluated_at,
+            )?,
             evaluated_at: doc.evaluated_at,
         },
         evidence,
@@ -264,9 +305,38 @@ pub fn assess_sql(
 
 pub(super) use crate::contracts::is_sha256 as valid_pin;
 
-pub(super) fn evidence_time(event_micros: i64, evaluated_at: u64) -> Result<u64, Error> {
-    crate::contracts::UnixMicros::new(event_micros)
-        .seconds_at(crate::contracts::UnixSeconds::new(evaluated_at))
+pub(super) fn validate_precision(
+    nanos: bool,
+    micros: i64,
+    exact: Option<i64>,
+) -> Result<(), Error> {
+    if nanos != exact.is_some() || exact.is_some_and(|value| value.div_euclid(1000) != micros) {
+        return Err(Error::Contract(Violation::Event));
+    }
+    Ok(())
+}
+pub(super) fn observation_seconds(
+    micros: i64,
+    nanos: Option<i64>,
+    evaluated_at: u64,
+) -> Result<u64, Error> {
+    if let Some(nanos) = nanos {
+        return evidence_seconds(nanos, true, evaluated_at);
+    }
+    evidence_seconds(micros, false, evaluated_at)
+}
+pub(super) fn evidence_seconds(
+    event_ticks: i64,
+    nanos: bool,
+    evaluated_at: u64,
+) -> Result<u64, Error> {
+    let at = crate::contracts::UnixSeconds::new(evaluated_at);
+    let seconds = if nanos {
+        crate::contracts::UnixNanos::new(event_ticks).floor_seconds_at(at)
+    } else {
+        crate::contracts::UnixMicros::new(event_ticks).seconds_at(at)
+    };
+    seconds
         .map(crate::contracts::UnixSeconds::get)
         .map_err(|_| Error::Contract(Violation::Event))
 }

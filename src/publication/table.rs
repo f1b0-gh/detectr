@@ -25,6 +25,7 @@ struct Profile {
     table: String,
     kind: Kind,
     partition: InitialPartition,
+    iceberg_format_version: Option<u8>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +76,8 @@ struct Document {
     schema: Option<SchemaRef>,
     time_basis: String,
     timestamp_policy: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    iceberg_format_version: Option<u8>,
     tenant_field: String,
     partition_time_field: String,
     fields: Vec<Field>,
@@ -143,6 +146,13 @@ fn common(kind: Kind) -> &'static [(&'static str, &'static str)] {
         ],
     }
 }
+fn timestamp_type(kind: &str, nanos: bool) -> &str {
+    if kind == "timestamptz" && nanos {
+        "timestamptz_ns"
+    } else {
+        kind
+    }
+}
 fn physical(logical: &str) -> Result<&'static str> {
     match logical {
         "keyword" | "wildcard" | "ip" | "date" => Ok("string"),
@@ -158,7 +168,10 @@ impl TableContract {
     /// Retain this output. Do not recompile it to evolve an existing table.
     pub fn compile(profile: &[u8], layout: Option<(&[u8], &str)>) -> Result<Value> {
         let p: Profile = decode(profile)?;
-        if p.format != "pipeline.storage-profile/1" {
+        let nanos = p.iceberg_format_version == Some(3);
+        if p.format != "pipeline.storage-profile/1"
+            || !matches!(p.iceberg_format_version, None | Some(2 | 3))
+        {
             return Err(StorageError::Contract);
         }
         let mut fields = common(p.kind)
@@ -167,7 +180,7 @@ impl TableContract {
             .map(|(i, (name, kind))| Field {
                 id: (i + 1) as u32,
                 name: (*name).into(),
-                kind: (*kind).into(),
+                kind: timestamp_type(kind, nanos).into(),
                 required: true,
                 logical_type: None,
             })
@@ -212,7 +225,12 @@ impl TableContract {
             Kind::Raw => ("reception_time", "received_at", "source_occurrence_id"),
         };
         let d = Document {
-            format: "pipeline.table-contract/2".into(),
+            format: if nanos {
+                "pipeline.table-contract/3"
+            } else {
+                "pipeline.table-contract/2"
+            }
+            .into(),
             id: p.id,
             revision: 1,
             namespace: p.namespace,
@@ -220,7 +238,13 @@ impl TableContract {
             kind: p.kind,
             schema,
             time_basis: basis.into(),
-            timestamp_policy: "floor_microseconds_preserve_original_ns".into(),
+            timestamp_policy: if nanos {
+                "preserve_nanoseconds"
+            } else {
+                "floor_microseconds_preserve_original_ns"
+            }
+            .into(),
+            iceberg_format_version: nanos.then_some(3),
             tenant_field: "tenant".into(),
             partition_time_field: time.into(),
             fields,
@@ -241,12 +265,19 @@ impl TableContract {
     }
     pub fn admit(bytes: &[u8]) -> Result<Self> {
         let d: Document = decode(bytes)?;
-        if d.format != "pipeline.table-contract/2"
-            || d.revision == 0
+        let nanos = match (
+            d.format.as_str(),
+            d.iceberg_format_version,
+            d.timestamp_policy.as_str(),
+        ) {
+            ("pipeline.table-contract/2", None, "floor_microseconds_preserve_original_ns") => false,
+            ("pipeline.table-contract/3", Some(3), "preserve_nanoseconds") => true,
+            _ => return Err(StorageError::Contract),
+        };
+        if d.revision == 0
             || ![&d.id, &d.namespace, &d.table]
                 .iter()
                 .all(|s| valid_text(s))
-            || d.timestamp_policy != "floor_microseconds_preserve_original_ns"
             || d.tenant_field != "tenant"
         {
             return Err(StorageError::Contract);
@@ -290,7 +321,7 @@ impl TableContract {
                 return Err(StorageError::Contract);
             }
             if let Some((_, ty)) = common(d.kind).iter().find(|(name, _)| *name == f.name) {
-                if f.kind != *ty || !f.required || f.logical_type.is_some() {
+                if f.kind != timestamp_type(ty, nanos) || !f.required || f.logical_type.is_some() {
                     return Err(StorageError::Contract);
                 }
             } else {
@@ -374,9 +405,7 @@ impl TableContract {
             AdmittedBatch::Raw(p) if self.document.kind == Kind::Raw => {
                 let mut rows = Vec::with_capacity(p.rows.len());
                 for r in p.rows {
-                    let received_at = crate::contracts::UnixNanos::new(r.row.received_at_ns)
-                        .floor_micros()
-                        .get();
+                    let received_at = self.physical_time(r.row.received_at_ns);
                     let Value::Object(mut row) = serde_json::to_value(r.row)? else {
                         return Err(StorageError::Contract);
                     };
@@ -400,13 +429,24 @@ impl TableContract {
             _ => return Err(StorageError::Contract),
         };
         let plan = PublicationPlan {
-            format: "pipeline.publication-plan/2",
+            format: if self.document.iceberg_format_version == Some(3) {
+                "pipeline.publication-plan/3"
+            } else {
+                "pipeline.publication-plan/2"
+            },
             table_contract_sha256: self.pin.clone(),
             source,
             rows,
         };
         encode(&plan)?;
         Ok(plan)
+    }
+    fn physical_time(&self, nanos: i64) -> i64 {
+        if self.document.iceberg_format_version == Some(3) {
+            nanos
+        } else {
+            crate::contracts::UnixNanos::new(nanos).floor_micros().get()
+        }
     }
     fn normalized(&self, r: StoredEvent) -> Result<Map<String, Value>> {
         let mut row = Map::new();
@@ -424,14 +464,7 @@ impl TableContract {
         }
         row.insert("ordinal".into(), Value::from(r.ordinal));
         row.insert("timestamp_ns".into(), Value::from(r.timestamp_ns));
-        row.insert(
-            "ts".into(),
-            Value::from(
-                crate::contracts::UnixNanos::new(r.timestamp_ns)
-                    .floor_micros()
-                    .get(),
-            ),
-        );
+        row.insert("ts".into(), Value::from(self.physical_time(r.timestamp_ns)));
         self.flatten("", r.payload, &mut row)?;
         for f in &self.document.fields {
             if !f.required {
@@ -499,7 +532,7 @@ impl TableContract {
             if (!f.required && v.is_null())
                 || match f.kind.as_str() {
                     "string" => v.is_string(),
-                    "long" | "timestamptz" => v.as_i64().is_some(),
+                    "long" | "timestamptz" | "timestamptz_ns" => v.as_i64().is_some(),
                     _ => false,
                 }
             {

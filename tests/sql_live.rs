@@ -914,3 +914,115 @@ async fn qualify_evidence_bundle_bound(
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "run with ../antalya-rs/scripts/fixture.py"]
+fn one_nanosecond_windows_bind_exact_events_to_enrichr_requests() -> TestResult {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(qualify_nanoseconds())
+}
+async fn qualify_nanoseconds() -> TestResult {
+    let container = std::env::var("ANTALYA_TEST_CONTAINER")?;
+    if !container.starts_with("antalya-rs-") {
+        return Err(TestError::Fixture);
+    }
+    admin(
+        &container,
+        "CREATE DATABASE detectr_precision; CREATE TABLE detectr_precision.events (tenant String,event_id String,ts DateTime64(9,'UTC'), E String) ENGINE=MergeTree ORDER BY (tenant,ts); INSERT INTO detectr_precision.events VALUES ('acme','before','1970-01-01 00:00:01.999999999','a'),('acme','at','1970-01-01 00:00:02.000000000','a')",
+    )?;
+    let uuid = admin(
+        &container,
+        "SELECT toString(uuid) FROM system.tables WHERE database='detectr_precision' AND name='events'",
+    )?;
+    let endpoint = Endpoint::parse(&std::env::var("ANTALYA_TEST_URL")?)?;
+    let config = Config::new(
+        endpoint.clone(),
+        Credentials::bearer(&std::env::var("ANTALYA_TEST_TOKEN")?)?,
+    )
+    .timeout(Duration::from_secs(30));
+    let p = package("a")?;
+    let mut runner = Runner::new(config, RunnerLimits::default())?;
+    let mut ids = Vec::new();
+    let mut source = json!({"version":1,"source":{"dataset":"precise","tenant":"acme","tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{"database":"detectr_precision","table":"events","version":{"kind":"sealed_hot","table_uuid":uuid},"columns":{"tenant":"String","event_id":"String","ts":"DateTime64(9,'UTC')","E":"String"}}]}});
+    for (event, ns, second) in [("before", 1_999_999_999_i64, 1), ("at", 2_000_000_000, 2)] {
+        source["window"] =
+            json!({"unit":"nanoseconds","from":ns,"to":ns+1,"as_of":ns,"history":0,"scan_from":ns});
+        let (binding, result, retained) =
+            execute(&mut runner, task(&p, &source)?, &endpoint).await?;
+        let receipt = binding.decode(&result, &retained)?;
+        assert_eq!(receipt.format, "detectr.sql-matches/2");
+        assert_eq!(receipt.matches.len(), 1);
+        let hit = &receipt.matches[0];
+        assert_eq!(
+            (hit.event_id.as_str(), hit.event_time_nanos),
+            (event, Some(ns))
+        );
+        let mut projection = json!({"format":"detectr.sql-events/2","source_sha256":receipt.source_sha256,"dataset":"precise","tenant":"acme","events":[{"id":event,"event_time_micros":ns/1000,"event_time_nanos":ns,"fields":{"E":"a"}}]});
+        let bytes = encode(&projection)?;
+        let events = RetainedSqlEvents::admit(&bytes, &enrichr::digest(&bytes))?;
+        let inputs = binding.assessment_inputs(&result, &retained, &events, 2)?;
+        let assessed = assess_sql(&p, &inputs[0], &[])?;
+        assert_eq!(assessed.requests[0].event_at, second);
+        assert_eq!(assessed.observation.event_time_nanos, Some(ns));
+        ids.push(assessed.observation.id.clone());
+        projection["events"][0]["event_time_nanos"] = json!(ns + 1);
+        projection["events"][0]["event_time_micros"] = json!((ns + 1) / 1000);
+        let bytes = encode(&projection)?;
+        let drifted = RetainedSqlEvents::admit(&bytes, &enrichr::digest(&bytes))?;
+        assert!(
+            binding
+                .assessment_inputs(&result, &retained, &drifted, 2)
+                .is_err()
+        );
+    }
+    assert_ne!(ids[0], ids[1]);
+    let rules = "title: input\nid: selected\nlogsource: {product: network, category: connection}\ndetection: {sel: {E: a}, condition: sel}\n---\ntitle: repeated\nid: repeated\ncorrelation: {type: event_count, rules: [selected], group-by: [E], timespan: 5s, condition: {gte: 2}}\n";
+    let p = Package::admit(&encode(
+        &json!({"format":"detectr.package/2","id":"evidence","revision":"1","mode":"sql","rules":rules,"checks":[{"rule_id":"repeated","role":"asset_criticality","source":"asset","subject_field":"E","max_age":5}]}),
+    )?)?;
+    source["window"] = json!({"unit":"nanoseconds","from":0,"to":5_000_000_000_i64,"as_of":4_999_999_999_i64,"history":5_000_000_000_i64,"scan_from":-5_000_000_000_i64});
+    let config = rsigma_antalya_runner::deployment::DeploymentConfig {
+        tenant: "acme".into(),
+        stream: "evidence".into(),
+        release: p.pin().into(),
+        rule_id: "repeated".into(),
+        compiler: [7; 32],
+        origin: 0,
+        cadence: 5_000_000,
+        allowed_lateness: 0,
+        page_limit: 1,
+        session_history: None,
+    };
+    let (binding, result, retained) = execute_evidence(
+        &mut runner,
+        detectr::prepare_sql_evidence(&p, &source, config)?,
+        &endpoint,
+    )
+    .await?;
+    let output = binding.decode(&result, &retained)?;
+    let value: Value = enrichr::decode(&encode(&output)?)?;
+    assert_eq!(value["occurrences"][0]["contributions"]["version"], 2);
+    let events = encode(
+        &json!({"format":"detectr.sql-events/2","source_sha256":value["receipt"]["source_sha256"],
+        "tenant":"acme","dataset":"precise","events":[{"id":"before","event_time_micros":1_999_999,"event_time_nanos":1_999_999_999,"fields":{"E":"a"}},
+        {"id":"at","event_time_micros":2_000_000,"event_time_nanos":2_000_000_000,"fields":{"E":"a"}}]}),
+    )?;
+    let events = RetainedSqlEvents::admit(&events, &enrichr::digest(&events))?;
+    let inputs = output.assessment_inputs(&p, &events, 5)?;
+    assert_eq!(inputs.len(), 1);
+    let bytes = encode(&inputs[0])?;
+    let resumed =
+        detectr::SqlCorrelationAssessmentInput::restore(&bytes, &enrichr::digest(&bytes))?;
+    let assessed = detectr::assess_sql_correlation(&p, &resumed, &[])?;
+    assert_eq!(assessed.observation.event_time_nanos, Some(4_999_999_999));
+    let mut seconds = assessed
+        .requests
+        .iter()
+        .map(|r| r.event_at)
+        .collect::<Vec<_>>();
+    seconds.sort();
+    assert_eq!(seconds, [1, 2]);
+    Ok(())
+}

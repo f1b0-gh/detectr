@@ -204,6 +204,16 @@ pub fn prepare_sql_roles_covered(
     let to = manifest["window"]["to"]
         .as_i64()
         .ok_or(Error::Contract(Violation::Source))?;
+    // Coverage receipts use microseconds. Require the complete enclosing interval,
+    // including the last partial microsecond of a nanosecond scan.
+    let (from, to) = if manifest["window"]["unit"] == "nanoseconds" {
+        (
+            from.div_euclid(1000),
+            to.div_euclid(1000) + i64::from(to.rem_euclid(1000) != 0),
+        )
+    } else {
+        (from, to)
+    };
     let tenant = manifest["source"]["tenant"]
         .as_str()
         .ok_or(Error::Contract(Violation::Source))?;

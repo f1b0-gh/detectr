@@ -33,6 +33,14 @@ query. Missing catalog bindings, unavailable snapshots and changed metadata are
 errors; Detectr does not fall back to the latest table version. Catalog routes
 and read credentials belong to host configuration, not the detection package.
 
+An explicit `"unit":"nanoseconds"` in the manifest's `window` declares
+`from`, `to`, `history`, `scan_from` and `as_of` in signed nanoseconds. A
+one-nanosecond interval has `to = from + 1` and `as_of = from`. Existing
+manifests without `unit` keep microseconds. The v3 publication time column has
+physical type `timestamptz_ns`, observed by Antalya as `DateTime64(9)`.
+Covered role queries require source coverage for the enclosing whole
+microseconds.
+
 Retain the snapshot metadata and referenced files for the full replay period.
 A pinned snapshot gives a repeatable table view; it does not prove that every
 source log arrived, nor provide an atomic cut across several tables. A late log
@@ -60,8 +68,9 @@ than copying SQL strings out of the plan:
    `accept_completion`. Only then can `take_verified` return a `VerifiedResult`.
 6. Select the decoder from `task.query().hit_profile()` before consuming the
    task. For detections, `binding.decode(&verified, &retained_receipt)` produces
-   `detectr.sql-matches/1`. For correlations, use `decode_correlations` to produce
-   `detectr.sql-correlations/1`. Both are bounded and require verified completion;
+   `detectr.sql-matches/1` or `detectr.sql-matches/2` for nanosecond windows.
+   For correlations, use `decode_correlations` to produce the corresponding
+   `detectr.sql-correlations/1` or `detectr.sql-correlations/2`. Both are bounded and require verified completion;
    the wrong decoder refuses even an empty result. Pipelinr owns acceptance and
    delivery.
 
@@ -82,7 +91,7 @@ refuse the whole receipt; no partial success is returned. The maintained source
 query collapses identical physical duplicate rows into one occurrence and rejects
 conflicting rows for the same event identity before a verified result is available.
 
-Receipts preserve signed **microsecond** event times, the exact package and source
+Receipts preserve signed event times in the window’s declared precision, the exact package and source
 pins, source identity, logical task, window and verified completion identity.
 `result_rows` counts rows returned by SQL, not input logs examined. Emission-window
 filtering can leave fewer matches than returned rows. A verified zero-hit receipt
@@ -195,8 +204,7 @@ and selected contribution-evidence continuations. One pinned Iceberg snapshot
 per SELECT remains the runner constraint.
 
 The [coverage API](coverage.md) keeps source completeness and clock uncertainty
-explicit. Role admission alone proves neither; SQL ordering remains at microsecond
-precision. See [maintenance](maintenance.md) for the maintained SQL and Iceberg
+explicit. SQL ordering uses the window’s declared precision. See [maintenance](maintenance.md) for the maintained SQL and Iceberg
 validation commands and their prerequisites.
 
 ## SQL correlations
@@ -233,18 +241,19 @@ The current source preparation refuses chained correlations because its bounded
 contribution-evidence profile does not support chains.
 
 Each `SqlCorrelationMatch` contains an occurrence ID, exact decoded group labels,
-an anchor and `event_time_micros`. These are **SQL window results**, not individual
+an anchor, `event_time_micros` and, for nanosecond windows, `event_time_nanos`. These are **SQL window results**, not individual
 source events or a replay of streaming alert history:
 
 | Window | Anchor and result time | Source requirement |
 | --- | --- | --- |
-| Sliding | Evaluation cutoff, `to - 1` microsecond | Sufficient retained lookback |
+| Sliding | Evaluation cutoff, one tick before `to` | Sufficient retained lookback |
 | Tumbling | Epoch-aligned bucket start | Complete aligned buckets |
 | Session | Session start and closure; result time is closure | Version-5 manifest with fixed `session_history` and sufficient history |
 
-Session YAML requires `gap`. The engine closes a session one microsecond after
+Session YAML requires `gap`. The engine closes a session one tick after
 the earlier of its maximum span or inactivity boundary. For events at 1s and 2s,
-a 5s maximum span and 5s gap close at 6.000001s. Keep the original history origin
+a 5s maximum span and 5s gap close at 6.000001s with a microsecond window
+and at 6.000000001s with a nanosecond window. Keep the original history origin
 across scheduled runs; recomputing a shorter origin can change session identity.
 
 Correlation IDs bind tenant, dataset, package, rule, groups and the upstream
@@ -327,7 +336,12 @@ bindings; it does not independently query or authenticate the projected fields.
 The bridge's `evaluated_at` is an explicit nonnegative Unix timestamp in seconds.
 The exact SQL event time must not be later than that instant. Enrichr v1 uses
 whole-second interval endpoints, so the request's event time is floored to seconds
-while the observation retains its original microseconds. This preserves membership
+after checking the exact cutoff. For a nanosecond window the `/2` match and
+correlation receipts retain `event_time_nanos` and its checked microsecond floor,
+`event_time_micros`. Supply `detectr.sql-events/2` with both fields on each event.
+The `/2` assessment inputs retain the original exact event times and bind exact
+contribution timestamps in nanoseconds. Existing `/1` receipts, projections
+and inputs retain microsecond semantics. This preserves membership
 in Enrichr's half-open applicability intervals. Pre-epoch SQL matches remain valid
 SQL observations but are refused by this unsigned-time assessment bridge.
 

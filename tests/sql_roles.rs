@@ -143,6 +143,21 @@ fn covered_roles_require_every_role_and_withhold_uncertain_temporal_work() -> Re
     let result = detectr::prepare_sql_roles_covered(&p, &source(), &projection, &roles, &coverage)?;
     assert!(!result.tasks.is_empty());
     assert_eq!(result.role_selection_pins.len(), 2);
+    let mut nanos = source();
+    nanos["source"]["sources"][0]["columns"]["ts"] = json!("DateTime64(9,'UTC')");
+    nanos["window"] = json!({"unit":"nanoseconds","from":1_000_000_001,"to":1_999_999_999,
+        "as_of":1_999_999_998,"history":1_000_000_000,"scan_from":1});
+    let exact = detectr::prepare_sql_roles_covered(&p, &nanos, &projection, &roles, &coverage)?;
+    assert!(!exact.tasks.is_empty());
+    let mut truncated = needs.clone();
+    for requirement in &mut truncated {
+        requirement.window.to -= 1;
+    }
+    let short = detectr::SqlCoverageInput {
+        requirements: &truncated,
+        ..coverage
+    };
+    assert!(detectr::prepare_sql_roles_covered(&p, &nanos, &projection, &roles, &short).is_err());
     let missing = detectr::SqlCoverageInput {
         requirements: &needs[..1],
         sources: &evidence[..1],

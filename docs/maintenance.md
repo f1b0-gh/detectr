@@ -111,7 +111,17 @@ python3 ../antalya-rs/scripts/fixture.py \
 ```
 
 Integration needs Docker, the provisioned pinned fixture images, and the caller's
-Python environment with PyArrow and PyIceberg. The nested fixture drivers supply
+Python environment with PyIceberg 0.12.0, PyArrow 24.0.0, JPype1 1.6.0 and Java
+17 or later. Apache Iceberg JVM writes the v3 tables and PyIceberg independently
+reads them. Prepare the JVM classpath in the caller's owned work directory
+before starting the fixture:
+
+```sh
+mvn -q -f scripts/iceberg-fixture/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$work/iceberg-classpath"
+export DETECTR_ICEBERG_CLASSPATH="$(cat "$work/iceberg-classpath")"
+```
+
+ The nested fixture drivers supply
 `ANTALYA_TEST_CONTAINER`, `ANTALYA_TEST_URL`, `ANTALYA_TEST_TOKEN` and
 `RSIGMA_ICEBERG_CATALOG_URL`; do not point this campaign at shared production
 services. See the [runner fixture instructions](../../rsigma-antalya/rsigma-antalya-runner/README.md)
