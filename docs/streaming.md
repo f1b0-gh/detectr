@@ -85,8 +85,13 @@ windows, reference expiry and suppression, including restored history.
 RSigma's maximum native tick is `i64::MAX / 2`. Watermarks above
 4,611,686,018,427,387,903 ns fail before any checkpoint is produced.
 Its checkpoint uses the `detectr.stream/3-unix-nanos-rsigma-snapshot/8` profile.
-Start a new partition to change profiles. The seconds-based enrichment assessment
-bridge accepts version 1 receipts.
+Start a new partition to change profiles. The enrichment bridge admits a version 2 receipt with a
+`detectr.stream-events/2` projection whose event times are exact Unix nanoseconds.
+It checks each trigger and contributor against the original nanosecond window,
+binds their exact IDs and times in `detectr.stream-assessment-input/2`, and
+retains `event_time_nanos` on the observation. Only the Enrichr request floors
+the event and evaluation instants to whole seconds. A version 1 receipt still
+requires a version 1 projection in seconds.
 
 The receipt binds the package, task, tenant/stream, predecessor, consumed offset
 interval, watermark, evaluation cutoff in the receipt time unit, processed
@@ -163,7 +168,7 @@ The library flow is:
 1. Accept and retain the streaming receipt and checkpoint in Pipelinr.
 2. Restore the receipt with `RetainedStreamReceipt::admit(bytes, accepted_sha256)`.
 3. Restore source events with `RetainedStreamEvents::admit(bytes, accepted_sha256)`.
-   The `detectr.stream-events/1` document contains `tenant`, `stream_id` and an
+   The `detectr.stream-events/1` (seconds) or `detectr.stream-events/2` (nanoseconds) document contains `tenant`, `stream_id` and an
    `events` array using the same event shape as input batches. Include the trigger
    and all referenced events, even when they came from earlier steps.
 4. Call `receipt.assessment_inputs(&package, &events)` and retain each returned

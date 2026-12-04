@@ -26,7 +26,7 @@ The interface has two inputs:
 publication-plan batch.json destination.json
 ```
 
-The output `pipeline.publication-plan/2` contains the exact destination-contract
+The publication plan contains the exact destination-contract
 digest, input provenance and **one list of typed physical rows**. It contains no
 rule selection, selected ordinals or per-row partition list. Every accepted
 normalized row is included, whatever its semantic profile or normalizer version.
@@ -56,7 +56,10 @@ For [raw](../examples/storage/raw-profile.json), no logical layout is required:
 publication-plan compile raw-profile.json > raw-destination.json
 ```
 
-Compilation creates `pipeline.table-contract/2`, revision 1, partition spec 0.
+Compilation creates revision 1, partition spec 0. The optional profile property
+`"iceberg_format_version": 3` selects `pipeline.table-contract/3` and
+`pipeline.publication-plan/3`. Omitting the property or setting it to 2
+preserves the original contract and plan formats `/2`.
 It derives all logical scalar fields and fixed provenance columns, assigns field
 IDs once and declares tenant/time/identity sort order. Retain this exact contract.
 **Do not recompile it to evolve an existing table**: evolve the retained field IDs,
@@ -142,8 +145,11 @@ physical `timestamptz` values are signed epoch microseconds, floored even before
 1970, and the original nanoseconds remain in a separate signed integer column.
 The normalized original timestamp string is also preserved. This permits storage
 of the complete Normalizr batch without silently losing source precision.
-It does **not** qualify sub-microsecond ordering in the current SQL detection path;
-events within one microsecond can share the SQL timestamp.
+The v3 contract declares `preserve_nanoseconds`. Both normalized `ts` and raw
+`received_at` are Iceberg `timestamptz_ns` fields represented by signed Unix
+nanoseconds in the plan. Their integer provenance columns contain the same
+values. The physical writer must preserve these units through Parquet and verify
+the actual Iceberg format version. Historical tables keep their original units.
 
 ## Detection and partitioning
 
@@ -163,7 +169,7 @@ The maintained validation commands and their prerequisites are described in
 compressed Parquet occupancy; it does not measure production throughput, pruning,
 compaction or metadata latency.
 
-Publication accepts `pipeline.table-contract/2` destinations. Unsupported table
+Publication accepts `pipeline.table-contract/2` and `pipeline.table-contract/3` destinations. Unsupported table
 contract versions are refused; callers must explicitly migrate their retained
 contracts before using this adapter.
 

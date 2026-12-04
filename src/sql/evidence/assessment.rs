@@ -4,7 +4,9 @@ use crate::{
     Error, Mode, MultiAssessment, Package, RetainedSqlEvents, Violation,
     assessment::{MultiScope, ScopedEvent, assess_many},
     matching::valid_fields,
-    sql::assessment::{RetainedEvent, evidence_time, valid_pin},
+    sql::assessment::{
+        RetainedEvent, evidence_seconds, observation_seconds, valid_pin, validate_precision,
+    },
 };
 use enrichr::{Resolution, valid_text};
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,11 @@ pub struct SqlCorrelationObservation {
     pub dataset: String,
     pub rule_id: String,
     pub event_time_micros: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_time_nanos: Option<i64>,
     pub scan_from_micros: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_from_nanos: Option<i64>,
     pub sql_evidence_sha256: String,
     pub retained_events_sha256: String,
     pub deployment_revision: String,
@@ -58,7 +64,9 @@ impl SqlEvidenceResult {
         if projection.events.len() > r.limits.max_events() {
             return Err(Error::Contract(Violation::Limit));
         }
-        if r.package_sha256 != package.pin()
+        let nanos = r.window["unit"] == "nanoseconds";
+        if (projection.format == "detectr.sql-events/2") != nanos
+            || r.package_sha256 != package.pin()
             || r.source_sha256 != projection.source_sha256
             || r.tenant != projection.tenant
             || r.dataset != projection.dataset
@@ -70,7 +78,8 @@ impl SqlEvidenceResult {
                 .as_i64()
                 .ok_or(Error::Contract(Violation::Source))
         };
-        evidence_time(number("as_of")?, evaluated_at)?;
+        evidence_seconds(number("as_of")?, nanos, evaluated_at)?;
+        let scan_from = number("scan_from")?;
         let pin = digest(&encode(self)?);
         let mut inputs = Vec::new();
         let mut used = 0usize;
@@ -85,13 +94,18 @@ impl SqlEvidenceResult {
                     .events
                     .iter()
                     .find(|e| e.id == id)
-                    .filter(|e| e.event_time_micros == time)
+                    .filter(|e| e.event_time_nanos.unwrap_or(e.event_time_micros) == time)
                     .ok_or(Error::Contract(Violation::Event))?;
                 selected.push(event.clone());
             }
             let input = SqlCorrelationAssessmentInput {
                 document: Document {
-                    format: "detectr.sql-correlation-input/1".into(),
+                    format: if nanos {
+                        "detectr.sql-correlation-input/2"
+                    } else {
+                        "detectr.sql-correlation-input/1"
+                    }
+                    .into(),
                     observation: SqlCorrelationObservation {
                         id: hit.id.clone(),
                         package_sha256: r.package_sha256.clone(),
@@ -101,7 +115,13 @@ impl SqlEvidenceResult {
                         dataset: r.dataset.clone(),
                         rule_id: r.rule_id.clone(),
                         event_time_micros: hit.event_time_micros,
-                        scan_from_micros: number("scan_from")?,
+                        event_time_nanos: hit.event_time_nanos,
+                        scan_from_micros: if nanos {
+                            scan_from.div_euclid(1000)
+                        } else {
+                            scan_from
+                        },
+                        scan_from_nanos: nanos.then_some(scan_from),
                         sql_evidence_sha256: pin.clone(),
                         retained_events_sha256: events.pin.clone(),
                         deployment_revision: self.run[1]["deployment_revision"]
@@ -177,7 +197,11 @@ impl SqlCorrelationAssessmentInput {
                 .map(|e| {
                     Ok(ScopedEvent {
                         id: &e.id,
-                        at: evidence_time(e.event_time_micros, doc.evaluated_at)?,
+                        at: observation_seconds(
+                            e.event_time_micros,
+                            e.event_time_nanos,
+                            doc.evaluated_at,
+                        )?,
                         fields: &e.fields,
                     })
                 })
@@ -190,8 +214,15 @@ impl SqlCorrelationAssessmentInput {
         let manifest = &doc.contributions;
         let envelope = &obs.upstream;
         let scope = &envelope["scope"];
-        if doc.format != "detectr.sql-correlation-input/1"
-            || manifest.version != 1
+        let nanos = match doc.format.as_str() {
+            "detectr.sql-correlation-input/1" => false,
+            "detectr.sql-correlation-input/2" => true,
+            _ => return Err(Error::Contract(Violation::Version)),
+        };
+        let version = if nanos { 2 } else { 1 };
+        validate_precision(nanos, obs.event_time_micros, obs.event_time_nanos)?;
+        validate_precision(nanos, obs.scan_from_micros, obs.scan_from_nanos)?;
+        if manifest.version != version
             || [
                 &obs.id,
                 &obs.package_sha256,
@@ -213,7 +244,8 @@ impl SqlCorrelationAssessmentInput {
             .any(|s| !valid_text(s))
             || manifest.scope.tenant != obs.tenant
             || manifest.scope.source != obs.source_id
-            || envelope["version"] != 1
+            || envelope["version"] != version
+            || envelope["event_time_nanos"].as_i64() != obs.event_time_nanos
             || envelope["dataset"] != obs.dataset
             || envelope["event_time_micros"] != obs.event_time_micros
             || envelope["identity"]["kind"] != "correlation"
@@ -241,36 +273,60 @@ impl SqlCorrelationAssessmentInput {
         {
             return Err(Error::Contract(Violation::Evidence));
         }
-        let to = scope["emit_to_micros"]
-            .as_i64()
-            .ok_or(Error::Contract(Violation::Evidence))?;
-        let from = scope["emit_from_micros"]
-            .as_i64()
-            .ok_or(Error::Contract(Violation::Evidence))?;
-        if obs.scan_from_micros > from || from >= to || doc.events.len() > doc.limits.max_events() {
+        let integer = |name: &str| {
+            scope
+                .get(name)
+                .and_then(Value::as_i64)
+                .ok_or(Error::Contract(Violation::Evidence))
+        };
+        let (from, to) = if nanos {
+            let from: i64 = integer("emit_from_nanos")?;
+            let to: i64 = integer("emit_to_nanos")?;
+            if integer("emit_from_micros")? != from.div_euclid(1000)
+                || integer("emit_to_micros")?
+                    != to.div_euclid(1000) + i64::from(to.rem_euclid(1000) != 0)
+            {
+                return Err(Error::Contract(Violation::Evidence));
+            }
+            (from, to)
+        } else {
+            if scope.get("emit_from_nanos").is_some() || scope.get("emit_to_nanos").is_some() {
+                return Err(Error::Contract(Violation::Evidence));
+            }
+            (integer("emit_from_micros")?, integer("emit_to_micros")?)
+        };
+        let scan_from = obs.scan_from_nanos.unwrap_or(obs.scan_from_micros);
+        if scan_from > from || from >= to || doc.events.len() > doc.limits.max_events() {
             return Err(Error::Contract(Violation::Event));
         }
-        evidence_time(
+        evidence_seconds(
             to.checked_sub(1).ok_or(Error::Contract(Violation::Event))?,
+            nanos,
             doc.evaluated_at,
         )?;
-        evidence_time(obs.event_time_micros, doc.evaluated_at)?;
+        observation_seconds(
+            obs.event_time_micros,
+            obs.event_time_nanos,
+            doc.evaluated_at,
+        )?;
         let keys = event_keys(manifest, doc.limits)?;
         let mut ids = BTreeSet::new();
         if keys.len() != doc.events.len() {
             return Err(Error::Contract(Violation::Event));
         }
         for event in &doc.events {
+            validate_precision(nanos, event.event_time_micros, event.event_time_nanos)?;
+            let ticks = event.event_time_nanos.unwrap_or(event.event_time_micros);
             if !ids.insert(&event.id)
-                || keys.get(event.id.as_str()) != Some(&event.event_time_micros)
+                || keys.get(event.id.as_str()) != Some(&ticks)
                 || !valid_text(&event.id)
                 || !valid_fields(&event.fields)
-                || event.event_time_micros < obs.scan_from_micros
-                || event.event_time_micros >= to
+                || ticks < scan_from
+                || ticks >= to
             {
                 return Err(Error::Contract(Violation::Event));
             }
-            evidence_time(event.event_time_micros, doc.evaluated_at)?;
+            evidence_seconds(ticks, nanos, doc.evaluated_at)?;
         }
         Ok(())
     }

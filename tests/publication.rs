@@ -262,3 +262,38 @@ fn publication_accepts_new_mapping_and_implementation_without_changing_occurrenc
     }
     Ok(())
 }
+
+#[test]
+fn v3_requires_native_nanoseconds_and_preserves_every_physical_instant() -> Result {
+    let mut profile = profile();
+    profile["iceberg_format_version"] = json!(3);
+    let compiled = TableContract::compile(&encode(&profile)?, Some((LAYOUT, &digest(LAYOUT))))?;
+    assert_eq!(compiled["format"], "pipeline.table-contract/3");
+    assert_eq!(compiled["fields"][2]["type"], "timestamptz_ns");
+    let table = TableContract::admit(&encode(&compiled)?)?;
+    let out = serde_json::to_value(table.plan(AdmittedBatch::Normalized(publication()?))?)?;
+    assert_eq!(out["format"], "pipeline.publication-plan/3");
+    assert_eq!(out["rows"][2]["ts"], 1_716_811_200_123_456_700_i64);
+    for row in out["rows"]
+        .as_array()
+        .ok_or(detectr::storage::StorageError::Contract)?
+    {
+        assert_eq!(row["ts"], row["timestamp_ns"]);
+    }
+    for (pointer, value) in [
+        ("/format", json!("pipeline.table-contract/2")),
+        ("/iceberg_format_version", json!(2)),
+        (
+            "/timestamp_policy",
+            json!("floor_microseconds_preserve_original_ns"),
+        ),
+        ("/fields/2/type", json!("timestamptz")),
+    ] {
+        let mut malformed = compiled.clone();
+        *malformed
+            .pointer_mut(pointer)
+            .ok_or(detectr::storage::StorageError::Contract)? = value;
+        assert!(TableContract::admit(&encode(&malformed)?).is_err());
+    }
+    Ok(())
+}

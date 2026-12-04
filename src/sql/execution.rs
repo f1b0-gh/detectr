@@ -20,6 +20,8 @@ pub struct SqlCorrelationMatch {
     pub groups: BTreeMap<String, String>,
     pub anchor: SqlCorrelationAnchor,
     pub event_time_micros: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_time_nanos: Option<i64>,
 }
 
 pub type SqlCorrelationReceipt = SqlReceipt<SqlCorrelationMatch>;
@@ -31,6 +33,7 @@ pub(super) struct Context {
     pub tenant: String,
     pub dataset: String,
     pub window: Value,
+    pub nanoseconds: bool,
     pub from: i64,
     pub to: i64,
     pub limits: crate::TaskLimits,
@@ -78,7 +81,12 @@ impl SqlTask {
         let source = approved
             .source_id()
             .ok_or(Error::Contract(Violation::Source))?;
-        let scope = HitScope::new(
+        let new_scope = if self.context.nanoseconds {
+            HitScope::new_nanos
+        } else {
+            HitScope::new
+        };
+        let scope = new_scope(
             self.context.tenant.clone(),
             approved.rule_id().into(),
             self.context.package_sha256.clone(),
@@ -104,7 +112,7 @@ impl SqlTask {
 /// Private expected context for one approved query. A digest does not grant
 /// publication authority; Pipelinr admits and retains accepted outputs.
 pub struct SqlResultBinding {
-    context: Context,
+    pub(super) context: Context,
     scope: HitScope,
     profile: HitProfile,
     endpoint: Endpoint,
@@ -135,6 +143,8 @@ pub struct SqlMatch {
     pub id: String,
     pub event_id: String,
     pub event_time_micros: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_time_nanos: Option<i64>,
 }
 #[derive(Debug, Serialize)]
 pub struct SqlCompletion {
@@ -194,7 +204,12 @@ impl SqlResultBinding {
         if !matches!(self.profile, HitProfile::Detection { .. }) {
             return Err(Error::Contract(Violation::Mode));
         }
-        self.decode_with(result, retained, "detectr.sql-matches/1", |hit| {
+        let format = if self.context.nanoseconds {
+            "detectr.sql-matches/2"
+        } else {
+            "detectr.sql-matches/1"
+        };
+        self.decode_with(result, retained, format, |hit| {
             let HitIdentity::Detection { event_id } = hit.identity else {
                 return Err(Error::Contract(Violation::Mode));
             };
@@ -214,6 +229,7 @@ impl SqlResultBinding {
                     id,
                     event_id,
                     event_time_micros: hit.event_time_micros,
+                    event_time_nanos: hit.event_time_nanos,
                 },
             ))
         })
@@ -229,7 +245,12 @@ impl SqlResultBinding {
         if !matches!(self.profile, HitProfile::Correlation { .. }) {
             return Err(Error::Contract(Violation::Mode));
         }
-        self.decode_with(result, retained, "detectr.sql-correlations/1", |hit| {
+        let format = if self.context.nanoseconds {
+            "detectr.sql-correlations/2"
+        } else {
+            "detectr.sql-correlations/1"
+        };
+        self.decode_with(result, retained, format, |hit| {
             let HitIdentity::Correlation { groups, anchor } = hit.identity else {
                 return Err(Error::Contract(Violation::Mode));
             };
@@ -248,6 +269,7 @@ impl SqlResultBinding {
                     groups,
                     anchor,
                     event_time_micros: hit.event_time_micros,
+                    event_time_nanos: hit.event_time_nanos,
                 },
             ))
         })

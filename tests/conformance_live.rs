@@ -125,7 +125,16 @@ async fn qualify() -> Result {
                         col["type"].clone(),
                     );
                 }
-                let source = json!({"version":1,"source":{"dataset":"conformance","tenant":"dmz","tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{"database":database,"table":table,"version":version,"columns":columns}]},"window":corpus["window"]});
+                let window_us = &corpus["window"];
+                let ticks = |key: &str| {
+                    window_us[key]
+                        .as_i64()
+                        .ok_or("window unit")
+                        .map(|v| v * 1000)
+                };
+                let window = json!({"unit":"nanoseconds", "from":ticks("from")?, "to":ticks("to")?,
+                    "scan_from":ticks("scan_from")?, "history":ticks("history")?, "as_of":ticks("to")? - 1});
+                let source = json!({"version":1,"source":{"dataset":"conformance","tenant":"dmz","tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{"database":database,"table":table,"version":version,"columns":columns}]},"window":window});
                 for profile in [
                     RuleProfile::Detection,
                     RuleProfile::EventCount,
@@ -169,11 +178,8 @@ async fn qualify() -> Result {
                         assert_eq!(matches.len() as u64, expected, "{id} {backend}");
                         if profile == RuleProfile::DistinctExecutables {
                             for hit in matches {
-                                assert_eq!(hit["anchor"]["kind"], "evaluation");
-                                assert_eq!(
-                                    hit["anchor"]["as_of_micros"],
-                                    corpus["window"]["as_of"]
-                                );
+                                assert_eq!(hit["anchor"]["kind"], "evaluation_nanos");
+                                assert_eq!(hit["anchor"]["as_of_nanos"], window["as_of"]);
                             }
                         }
                     } else {

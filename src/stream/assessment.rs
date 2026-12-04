@@ -1,4 +1,7 @@
-use super::{MAX_TIME, StreamMatch, StreamReceipt, valid_pin};
+use super::{
+    BATCH_NANOS, BATCH_SECONDS, MAX_TIME, NANOS_PER_SECOND, StreamMatch, StreamReceipt,
+    stream_match_id, valid_pin,
+};
 use crate::contracts::codec::{decode, digest, encode};
 use crate::limits::ARTIFACT_BYTES as MAX_BYTES;
 use crate::{Batch, Error, Event, Package, Violation};
@@ -16,8 +19,10 @@ impl RetainedStreamReceipt {
     pub fn admit(bytes: &[u8], accepted_sha256: &str) -> Result<Self, Error> {
         let receipt: StreamReceipt = decode(bytes)?;
         let pin = digest(bytes);
+        let nanos = receipt.format == "detectr.stream-receipt/2";
         if pin != accepted_sha256
-            || receipt.format != "detectr.stream-receipt/1"
+            || (!nanos && receipt.format != "detectr.stream-receipt/1")
+            || (nanos && receipt.evaluated_at > i64::MAX as u64)
             || [
                 &receipt.package_sha256,
                 &receipt.task_sha256,
@@ -44,7 +49,7 @@ impl RetainedStreamReceipt {
         let mut identities = BTreeSet::new();
         let mut emissions = BTreeSet::new();
         for hit in &receipt.matches {
-            validate_match(hit, receipt.watermark, receipt.limits)?;
+            validate_match(hit, receipt.watermark, receipt.limits, nanos)?;
             if !identities.insert(&hit.id)
                 || !emissions.insert((&hit.trigger_event_id, hit.emission))
             {
@@ -63,7 +68,9 @@ impl RetainedStreamReceipt {
     ) -> Result<Vec<StreamAssessmentInput>, Error> {
         let receipt = &self.receipt;
         let projection = &retained.projection;
-        if package.stream.is_none()
+        let nanos = receipt.format == "detectr.stream-receipt/2";
+        if (projection.format == "detectr.stream-events/2") != nanos
+            || package.stream.is_none()
             || package.pin() != receipt.package_sha256
             || receipt.tenant != projection.tenant
             || receipt.stream_id != projection.stream_id
@@ -90,7 +97,12 @@ impl RetainedStreamReceipt {
             events.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
             let input = StreamAssessmentInput {
                 document: AssessmentDocument {
-                    format: "detectr.stream-assessment-input/1".into(),
+                    format: if nanos {
+                        "detectr.stream-assessment-input/2"
+                    } else {
+                        "detectr.stream-assessment-input/1"
+                    }
+                    .into(),
                     observation: StreamObservation {
                         package_sha256: receipt.package_sha256.clone(),
                         task_sha256: receipt.task_sha256.clone(),
@@ -99,6 +111,7 @@ impl RetainedStreamReceipt {
                         retained_events_sha256: retained.pin.clone(),
                         tenant: receipt.tenant.clone(),
                         stream_id: receipt.stream_id.clone(),
+                        event_time_nanos: nanos.then_some(matched.at),
                         matched: matched.clone(),
                     },
                     evaluated_at: receipt.evaluated_at,
@@ -142,12 +155,20 @@ impl RetainedStreamEvents {
         let projection: EventProjection = decode(bytes)?;
         let pin = digest(bytes);
         if pin != accepted_sha256
-            || projection.format != "detectr.stream-events/1"
+            || !matches!(
+                projection.format.as_str(),
+                "detectr.stream-events/1" | "detectr.stream-events/2"
+            )
             || !valid_text(&projection.stream_id)
         {
             return Err(Error::Contract(Violation::Source));
         }
-        validate_events(&projection.tenant, &projection.events, MAX_TIME)?;
+        validate_events(
+            &projection.tenant,
+            &projection.events,
+            MAX_TIME,
+            projection.format == "detectr.stream-events/2",
+        )?;
         Ok(Self { projection, pin })
     }
 }
@@ -162,6 +183,8 @@ pub struct StreamObservation {
     pub retained_events_sha256: String,
     pub tenant: String,
     pub stream_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_time_nanos: Option<u64>,
     pub matched: StreamMatch,
 }
 #[derive(Serialize, Deserialize)]
@@ -197,16 +220,21 @@ impl StreamAssessmentInput {
     pub(crate) fn decision_scope(&self) -> crate::decision::DecisionScope<'_> {
         let doc = &self.document;
         let obs = &doc.observation;
+        let ticks_per_second = if obs.event_time_nanos.is_some() {
+            NANOS_PER_SECOND
+        } else {
+            1
+        };
         crate::decision::DecisionScope {
             rule_id: &obs.matched.rule_id,
             tenant: &obs.tenant,
-            evaluated_at: doc.evaluated_at,
+            evaluated_at: doc.evaluated_at / ticks_per_second,
             events: doc
                 .events
                 .iter()
                 .map(|event| crate::decision::DecisionEvent {
                     id: &event.id,
-                    at: event.at,
+                    at: event.at / ticks_per_second,
                     fields: &event.fields,
                 })
                 .collect(),
@@ -219,7 +247,10 @@ impl StreamAssessmentInput {
     fn validate(&self) -> Result<(), Error> {
         let doc = &self.document;
         let obs = &doc.observation;
-        if doc.format != "detectr.stream-assessment-input/1"
+        let nanos = doc.format == "detectr.stream-assessment-input/2";
+        if (!nanos && doc.format != "detectr.stream-assessment-input/1")
+            || obs.event_time_nanos != nanos.then_some(obs.matched.at)
+            || (nanos && doc.evaluated_at > i64::MAX as u64)
             || !valid_text(&obs.stream_id)
             || [
                 &obs.package_sha256,
@@ -233,8 +264,18 @@ impl StreamAssessmentInput {
         {
             return Err(Error::Contract(Violation::Evidence));
         }
-        validate_events(&obs.tenant, &doc.events, doc.evaluated_at.min(MAX_TIME))?;
-        validate_match(&obs.matched, doc.evaluated_at.min(MAX_TIME), doc.limits)?;
+        validate_events(
+            &obs.tenant,
+            &doc.events,
+            doc.evaluated_at.min(MAX_TIME),
+            nanos,
+        )?;
+        validate_match(
+            &obs.matched,
+            doc.evaluated_at.min(MAX_TIME),
+            doc.limits,
+            nanos,
+        )?;
         let keys = event_keys(&obs.matched)?;
         if keys.len() != doc.events.len()
             || doc
@@ -249,15 +290,18 @@ impl StreamAssessmentInput {
             .iter()
             .find(|e| e.id == obs.matched.trigger_event_id)
             .ok_or(Error::Contract(Violation::Event))?;
-        let id = digest(&encode(&(
-            &obs.package_sha256,
-            &obs.tenant,
-            &obs.stream_id,
-            trigger,
-            obs.matched.emission,
-            &obs.matched.rule_id,
-            &obs.matched.correlation,
-        ))?);
+        let id = stream_match_id(
+            nanos,
+            (
+                &obs.package_sha256,
+                &obs.tenant,
+                &obs.stream_id,
+                trigger,
+                obs.matched.emission,
+                &obs.matched.rule_id,
+                &obs.matched.correlation,
+            ),
+        )?;
         if id != obs.matched.id {
             return Err(Error::Contract(Violation::Evidence));
         }
@@ -315,7 +359,12 @@ pub fn assess_stream(
     )
 }
 
-fn validate_events(tenant: &str, events: &[Event], evaluated_at: u64) -> Result<(), Error> {
+fn validate_events(
+    tenant: &str,
+    events: &[Event],
+    evaluated_at: u64,
+    nanos: bool,
+) -> Result<(), Error> {
     if !valid_text(tenant) || events.len() > crate::limits::STREAM_CONTRIBUTORS {
         return Err(Error::Contract(Violation::Limit));
     }
@@ -327,17 +376,22 @@ fn validate_events(tenant: &str, events: &[Event], evaluated_at: u64) -> Result<
     }
     for chunk in events.chunks(256) {
         Batch {
-            format: "detectr.batch/1".into(),
+            format: if nanos { BATCH_NANOS } else { BATCH_SECONDS }.into(),
             tenant: tenant.into(),
             evaluated_at,
             events: chunk.to_vec(),
             limits: crate::TaskLimits::default(),
         }
-        .validate()?;
+        .validate_native_input()?;
     }
     Ok(())
 }
-fn validate_match(hit: &StreamMatch, latest: u64, limits: crate::TaskLimits) -> Result<(), Error> {
+fn validate_match(
+    hit: &StreamMatch,
+    latest: u64,
+    limits: crate::TaskLimits,
+    nanos: bool,
+) -> Result<(), Error> {
     if !valid_pin(&hit.id)
         || !valid_text(&hit.rule_id)
         || !valid_text(&hit.trigger_event_id)
@@ -361,12 +415,13 @@ fn validate_match(hit: &StreamMatch, latest: u64, limits: crate::TaskLimits) -> 
                 return Err(Error::Contract(Violation::Evidence));
             }
         }
+        let duration = body.timespan_seconds * if nanos { NANOS_PER_SECOND } else { 1 };
         let mut previous = None;
         for event in &body.matching_events {
             let key = (event.at, event.event_id.as_str());
             if !valid_text(&event.event_id)
                 || event.at > hit.at
-                || event.at < hit.at.saturating_sub(body.timespan_seconds)
+                || event.at < hit.at.saturating_sub(duration)
                 || previous.is_some_and(|old| old > key)
             {
                 return Err(Error::Contract(Violation::Event));

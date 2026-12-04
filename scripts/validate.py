@@ -190,6 +190,9 @@ def prerequisites(args):
         # Explicit caller-provisioned Python environment; no installation or silent skip.
         __import__('pyarrow')
         __import__('pyiceberg')
+        __import__('jpype')
+        if not os.environ.get('DETECTR_ICEBERG_CLASSPATH'):
+            raise ValueError('integration: supply the Apache Iceberg JVM classpath')
 
 
 def execute(args, run):

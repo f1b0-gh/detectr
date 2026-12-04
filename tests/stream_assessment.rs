@@ -377,3 +377,60 @@ fn available_evidence_can_expire_before_its_selected_record() -> Result<(), Erro
     }
     Ok(())
 }
+
+#[test]
+fn nanosecond_receipt_restores_exact_contributors_and_floors_only_enrichr_requests()
+-> Result<(), Error> {
+    let p = Package::admit(&encode(&package_doc())?)?;
+    let times = [10_999_999_999_u64, 11_000_000_000];
+    let events = vec![event("e1", times[0]), event("e2", times[1])];
+    let mut task = task(events.clone(), 0, None)?;
+    task.format = "detectr.stream-task/3".into();
+    task.batch.format = "detectr.batch/2".into();
+    task.batch.evaluated_at = 20_999_999_999;
+    task.watermark = times[1];
+    let result = run_stream(&p, &task, None)?;
+    let bytes = encode(&result.receipt)?;
+    let mut projection = json!({"format":"detectr.stream-events/2","stream_id":"network-1","tenant":"acme","events":events});
+    let inputs = bind(&p, &bytes, &projection)?;
+    assert_eq!(inputs.len(), 1);
+    let doc = encode(&inputs[0])?;
+    let mut invalid: Value = decode(&doc)?;
+    invalid["evaluated_at"] = json!(times[1] - 1);
+    let invalid = encode(&invalid)?;
+    assert!(StreamAssessmentInput::restore(&invalid, &digest(&invalid)).is_err());
+    let restored = StreamAssessmentInput::restore(&doc, &digest(&doc))?;
+    let assessed = assess_stream(&p, &restored, &[])?;
+    assert_eq!(assessed.observation.event_time_nanos, Some(times[1]));
+    assert_eq!(
+        assessed.observation.matched.id,
+        result.receipt.matches[0].id
+    );
+    let correlation = assessed
+        .observation
+        .matched
+        .correlation
+        .as_ref()
+        .ok_or(Error::Contract(detectr::Violation::Evidence))?;
+    assert_eq!(
+        correlation
+            .matching_events
+            .iter()
+            .map(|e| e.at)
+            .collect::<Vec<_>>(),
+        times
+    );
+    assert_eq!(
+        assessed
+            .requests
+            .iter()
+            .map(|r| (r.event_at, r.evaluated_at))
+            .collect::<Vec<_>>(),
+        [(10, 20), (11, 20)]
+    );
+    projection["events"][0]["at"] = json!(times[0] - 1);
+    assert!(bind(&p, &bytes, &projection).is_err());
+    projection["format"] = json!("detectr.stream-events/1");
+    assert!(bind(&p, &bytes, &projection).is_err());
+    Ok(())
+}

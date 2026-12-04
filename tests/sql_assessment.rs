@@ -181,3 +181,52 @@ fn retained_sql_projection_admission_is_pinned_bounded_and_unambiguous() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn ns_observations_straddle_the_exclusive_enrichr_validity_boundary() -> Result<(), Error> {
+    let p = package("sql")?;
+    let mut input = retained_input(&p);
+    input["format"] = json!("detectr.sql-assessment-input/2");
+    let mut snapshot = Snapshot {
+        format: "enrichr.snapshot/1".into(),
+        source: "cmdb".into(),
+        revision: "v1".into(),
+        records: Vec::new(),
+    };
+    for (ns, second) in [(1_999_999_999_i64, 1_u64), (2_000_000_000, 2)] {
+        input["observation"]["event_time_micros"] = json!(ns.div_euclid(1000));
+        input["observation"]["event_time_nanos"] = json!(ns);
+        let retained = restore(&input)?;
+        let first = assess_sql(&p, &retained, &[])?;
+        assert_eq!(first.observation.event_time_nanos, Some(ns));
+        let q = &first.requests[0];
+        assert_eq!(q.event_at, second);
+        snapshot.records = vec![Record {
+            id: "valid-until-two".into(),
+            tenant: "acme".into(),
+            subject: q.subject.clone(),
+            role: q.role,
+            value: Fact::Criticality(3),
+            observed_at: 1,
+            retrieved_at: 1,
+            applies_from: 1,
+            applies_until: 2,
+            expires_at: 10,
+        }];
+        let resolved = resolve(q, &snapshot)?;
+        assert_eq!(resolved.records.len(), usize::from(second == 1));
+        assert_eq!(
+            assess_sql(&p, &retained, &[resolved])?
+                .observation
+                .event_time_nanos,
+            Some(ns)
+        );
+    }
+    input["observation"]["event_time_nanos"] = json!(2_000_000_001_i64);
+    assert!(restore(&input).is_err());
+    input["observation"]["event_time_nanos"] = json!(1_999_999_999_i64);
+    assert!(restore(&input).is_err()); // claimed floor still belongs to second two
+    input["format"] = json!("detectr.sql-assessment-input/1");
+    assert!(restore(&input).is_err());
+    Ok(())
+}

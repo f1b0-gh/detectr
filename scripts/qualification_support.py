@@ -73,14 +73,13 @@ def local_bytes(path):
 def catalog_fixture(catalog_url):
     # Installed by the caller's external qualification environment, not by us.
     import pyarrow.fs as fs
-    from pyiceberg.catalog import load_catalog
+    from iceberg_fixture_writer import FixtureCatalog
     host = owned_s3_host(catalog_url)
     os.environ['NO_PROXY'] = '*'
     os.environ['no_proxy'] = '*'
-    catalog = load_catalog('qualification', type='rest', uri=catalog_url.split('/v1/')[0],
-        token='rsigma-fixture-token', warehouse='s3://warehouse',
-        **{'s3.endpoint':f'http://{host}:9000','s3.access-key-id':'rsigmaprobe',
-           's3.secret-access-key':'rsigmaprobe-secret','s3.region':'us-east-1'})
+    io_properties = {'s3.endpoint': f'http://{host}:9000', 's3.access-key-id': 'rsigmaprobe',
+                     's3.secret-access-key': 'rsigmaprobe-secret', 's3.region': 'us-east-1'}
+    catalog = FixtureCatalog.rest(catalog_url, io_properties)
     storage = fs.S3FileSystem(access_key='rsigmaprobe',secret_key='rsigmaprobe-secret',
         endpoint_override=f'{host}:9000',scheme='http',region='us-east-1')
     return catalog, storage

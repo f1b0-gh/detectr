@@ -84,7 +84,7 @@ async fn qualify() -> Result {
             "rsigma-fixture-token",
         )?])?,
     )?;
-    let base = 1_716_811_200_000_000i64;
+    let base = 1_716_811_200_000_000_000i64;
     let mut reports = Vec::new();
     // All nine profiles are published. Only the read selects the process corpus.
     let projection =
@@ -94,7 +94,7 @@ async fn qualify() -> Result {
         let source = json!({"version":1,"source":{"dataset":"normalizr.sysmon1/1","tenant":"dmz","tenant_field":"tenant","event_id":"event_id","timestamp":"ts","sources":[{
             "database":"rsigma_ice","table":"logs.detectr_storage","columns":columns,
             "version":{"kind":"iceberg","table_uuid":meta["table_uuid"],"snapshot_id":meta[snapshot]}}]},
-            "window":{"from":base,"to":base+1_000_000,"history":0,"scan_from":base,"as_of":base+999_999}});
+            "window":{"unit":"nanoseconds","from":base,"to":base+1_000_000_000,"history":0,"scan_from":base,"as_of":base+999_999_999}});
         for absent in [false, true] {
             let target = if absent { "absent.exe" } else { "tool.exe" };
             let p = Package::admit(&encode(
