@@ -59,3 +59,25 @@ fn rust_owned_oversized_strings_are_refused_by_preflight() -> Result<(), Error> 
     ));
     Ok(())
 }
+
+#[test]
+fn native_match_counts_the_batch_envelope_in_the_json_budget() -> Result<(), Error> {
+    let package = detectr::Package::admit(include_bytes!("../examples/sigma-package.json"))?;
+    let mut batch: Batch = enrichr::decode(include_bytes!("../examples/sigma-batch.json"))?;
+    batch.events.truncate(1);
+    let fields = &mut batch.events[0].fields;
+    fields.clear();
+    fields.insert(
+        "items".into(),
+        serde_json::Value::Array(vec![
+            serde_json::Value::Null;
+            detectr::limits::JSON_VALUES - 1
+        ]),
+    );
+    detectr::contracts::validate_values(fields.values())?;
+    assert!(matches!(
+        detectr::evaluate(&package, &batch),
+        Err(Error::Evidence(enrichr::Error::Bounded(_)))
+    ));
+    Ok(())
+}
