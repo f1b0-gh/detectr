@@ -26,6 +26,14 @@ pub(super) fn run(args: &[String]) -> Result<bool, CliError> {
         .map(|(path, accepted)| StreamCheckpoint::restore(&read(Path::new(path))?, accepted))
         .transpose()?;
     let result = run_stream(&package, &task, predecessor.as_ref())?;
+    write_checkpoint(&result, Path::new(output))?;
+    Ok(true)
+}
+
+pub(super) fn write_checkpoint(
+    result: &detectr::StreamResult,
+    path: &Path,
+) -> Result<(), CliError> {
     let checkpoint = encode(&result.checkpoint)?;
     // Encode the response before touching the destination, so a bounded-output
     // refusal cannot leave a file that appears successfully published.
@@ -34,7 +42,6 @@ pub(super) fn run(args: &[String]) -> Result<bool, CliError> {
         "checkpoint_artifact": {"sha256": result.checkpoint.pin(), "bytes": checkpoint.len()}
     });
     encode(&response)?;
-    let path = Path::new(output);
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -49,5 +56,5 @@ pub(super) fn run(args: &[String]) -> Result<bool, CliError> {
         return Err(enrichr::Error::from(error).into());
     }
     write_stdout(&response)?;
-    Ok(true)
+    Ok(())
 }

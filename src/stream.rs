@@ -83,9 +83,13 @@ impl StreamCheckpoint {
     /// Restore only against a digest obtained independently from accepted custody.
     /// Package-specific state validation occurs before `run_stream` imports it.
     pub fn restore(bytes: &[u8], accepted_sha256: &str) -> Result<Self, Error> {
+        Self::from_bytes(bytes, Some(accepted_sha256))
+    }
+
+    fn from_bytes(bytes: &[u8], accepted_sha256: Option<&str>) -> Result<Self, Error> {
         let document: CheckpointDocument = decode(bytes)?;
         let pin = digest(bytes);
-        if pin != accepted_sha256
+        if accepted_sha256.is_some_and(|expected| pin != expected)
             || document.format != "detectr.stream-checkpoint/1"
             || !matches!(
                 document.state_profile.as_str(),
@@ -162,6 +166,44 @@ pub struct StreamResult {
     pub checkpoint: StreamCheckpoint,
 }
 
+/// Reuses compiled RSigma rules across finite steps of the same stream and clock.
+/// Each continuation still restores the independently accepted predecessor.
+/// A genesis step starts fresh, and a refused step discards the prepared engine.
+pub struct StreamEvaluator<'a> {
+    package: &'a Package,
+    prepared: Option<PreparedCorrelation<'a>>,
+}
+
+struct PreparedCorrelation<'a> {
+    tenant: String,
+    stream_id: String,
+    profile: &'static str,
+    collection: Cow<'a, rsigma_parser::SigmaCollection>,
+    config: Cow<'a, StreamConfig>,
+    engine: rsigma_eval::CorrelationEngine,
+}
+
+impl<'a> StreamEvaluator<'a> {
+    pub fn new(package: &'a Package) -> Self {
+        Self {
+            package,
+            prepared: None,
+        }
+    }
+
+    pub fn run(
+        &mut self,
+        task: &StreamTask,
+        predecessor: Option<&StreamCheckpoint>,
+    ) -> Result<StreamResult, Error> {
+        let result = run_prepared(self.package, task, predecessor, &mut self.prepared);
+        if result.is_err() {
+            self.prepared = None;
+        }
+        result
+    }
+}
+
 /// Evaluate one finite step from an immutable accepted predecessor. Returning a
 /// successor is a proposal; Pipelinr must atomically accept it against the original
 /// predecessor/cursor before advancing or delivering any of its observations.
@@ -169,6 +211,15 @@ pub fn run_stream(
     package: &Package,
     task: &StreamTask,
     predecessor: Option<&StreamCheckpoint>,
+) -> Result<StreamResult, Error> {
+    StreamEvaluator::new(package).run(task, predecessor)
+}
+
+fn run_prepared<'a>(
+    package: &'a Package,
+    task: &StreamTask,
+    predecessor: Option<&StreamCheckpoint>,
+    prepared: &mut Option<PreparedCorrelation<'a>>,
 ) -> Result<StreamResult, Error> {
     let config = package
         .stream
@@ -212,22 +263,44 @@ pub fn run_stream(
             u64::try_from(batch.events.len()).map_err(|_| Error::Contract(Violation::Limit))?,
         )
         .ok_or(Error::Contract(Violation::Limit))?;
-    let (collection, config) = package::native_clock(&package.collection, config, ticks)?;
-    let mut engine = package::engine(&collection, &config)?;
-    engine.bind_source_snapshot(rsigma_eval::SourceIdentity {
-        namespace: batch.tenant.clone(),
-        stream: task.stream_id.clone(),
-        generation: package.pin.clone(),
-    });
-    engine.bind_input_snapshot(rsigma_eval::InputSnapshotPolicy::default());
-    engine.bind_event_snapshot(rsigma_eval::EventSnapshotPolicy::new([reference_identity(
-        package.trusted_site,
-    )]));
-    engine.bind_detection_producer_snapshot(rsigma_eval::DetectionProducerIdentity {
-        contract: "detectr.native-logsource".into(),
-        revision: "1".into(),
-        configuration: encode(&(package.pin(), package.trusted_site, &config))?,
-    });
+    if predecessor.is_none()
+        || prepared.as_ref().is_none_or(|previous| {
+            previous.profile != profile
+                || previous.tenant != batch.tenant
+                || previous.stream_id != task.stream_id
+        })
+    {
+        let (collection, config) = package::native_clock(&package.collection, config, ticks)?;
+        let mut engine = package::engine(&collection, &config)?;
+        engine.bind_source_snapshot(rsigma_eval::SourceIdentity {
+            namespace: batch.tenant.clone(),
+            stream: task.stream_id.clone(),
+            generation: package.pin.clone(),
+        });
+        engine.bind_input_snapshot(rsigma_eval::InputSnapshotPolicy::default());
+        engine.bind_event_snapshot(rsigma_eval::EventSnapshotPolicy::new([reference_identity(
+            package.trusted_site,
+        )]));
+        engine.bind_detection_producer_snapshot(rsigma_eval::DetectionProducerIdentity {
+            contract: "detectr.native-logsource".into(),
+            revision: "1".into(),
+            configuration: encode(&(package.pin(), package.trusted_site, &config))?,
+        });
+        *prepared = Some(PreparedCorrelation {
+            tenant: batch.tenant.clone(),
+            stream_id: task.stream_id.clone(),
+            profile,
+            collection,
+            config,
+            engine,
+        });
+    }
+    let PreparedCorrelation {
+        collection,
+        config,
+        engine,
+        ..
+    } = prepared.as_mut().ok_or(Error::Contract(Violation::Mode))?;
     let (mut last_event, lower_bound) = if let Some(previous) = predecessor {
         let doc = &previous.document;
         if task.predecessor_sha256.as_deref() != Some(previous.pin())
@@ -242,8 +315,8 @@ pub fn run_stream(
             return Err(Error::Contract(Violation::Source));
         }
         let restored = snapshot::restore(
-            &collection,
-            &config,
+            collection,
+            config,
             &doc.state,
             doc.watermark,
             doc.last_event.as_ref(),
@@ -288,7 +361,7 @@ pub fn run_stream(
             id: &event.id,
         };
         let emitted = engine.process_with_detections(&reference, detections, at);
-        snapshot::validate(&collection, &config, &engine.export_state(), event.at)?;
+        snapshot::validate(collection, config, &engine.export_state(), event.at)?;
         for (emission, result) in emitted.into_iter().enumerate() {
             if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
@@ -346,7 +419,7 @@ pub fn run_stream(
         }
     }
     engine.evict_expired(i64::try_from(watermark).map_err(|_| Error::Contract(Violation::Event))?);
-    let state = snapshot::freeze(&collection, &config, engine.export_state(), watermark)?;
+    let state = snapshot::freeze(collection, config, engine.export_state(), watermark)?;
     let document = CheckpointDocument {
         format: "detectr.stream-checkpoint/1".into(),
         state_profile: profile.into(),
@@ -359,7 +432,7 @@ pub fn run_stream(
         state,
     };
     let bytes = encode(&document)?;
-    let checkpoint = StreamCheckpoint::restore(&bytes, &digest(&bytes))?;
+    let checkpoint = StreamCheckpoint::from_bytes(&bytes, None)?;
     let receipt = StreamReceipt {
         format: if profile == NANO_PROFILE {
             "detectr.stream-receipt/2"
