@@ -355,6 +355,10 @@ impl Batch {
 
     /// Validate a native input in its declared unit, while retaining its time precision.
     pub fn validate_native_input(&self) -> Result<(), Error> {
+        self.validated_native_bytes().map(drop)
+    }
+
+    fn validated_native_bytes(&self) -> Result<Vec<u8>, Error> {
         let precise = match self.format.as_str() {
             BATCH_SECONDS => false,
             BATCH_NANOS => true,
@@ -370,7 +374,8 @@ impl Batch {
         crate::contracts::validate_values(
             self.events.iter().flat_map(|event| event.fields.values()),
         )?;
-        decode::<Value>(&encode(self)?)?;
+        let bytes = encode(self)?;
+        decode::<serde::de::IgnoredAny>(&bytes)?;
         if precise {
             UnixNanos::try_from(self.evaluated_at)?;
         }
@@ -404,13 +409,17 @@ impl Batch {
                 return Err(Error::Contract(Violation::Event));
             }
         }
-        Ok(())
+        Ok(bytes)
     }
 
     /// Validate the original input, then convert to the seconds used by native
     /// matching and evidence. Callers bind custody to the original batch.
     pub(crate) fn native_seconds(&self) -> Result<Cow<'_, Self>, Error> {
         self.validate_native_input()?;
+        self.seconds_after_validation()
+    }
+
+    fn seconds_after_validation(&self) -> Result<Cow<'_, Self>, Error> {
         if self.format == BATCH_SECONDS {
             return Ok(Cow::Borrowed(self));
         }
@@ -483,8 +492,8 @@ pub fn evaluate(package: &Package, batch: &Batch) -> Result<Receipt, Error> {
     if package.mode != Mode::Streaming || package.stream.is_some() {
         return Err(Error::Contract(Violation::Mode));
     }
-    let native = batch.native_seconds()?;
-    let batch_sha256 = digest(&encode(batch)?);
+    let batch_sha256 = digest(&batch.validated_native_bytes()?);
+    let native = batch.seconds_after_validation()?;
     let mut matches = Vec::new();
     for event in &native.events {
         for rule_id in match_ids(package, event)? {
