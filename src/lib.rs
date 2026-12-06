@@ -86,9 +86,9 @@ pub use sql::{
 };
 pub use stream::{
     MissingStreamSubject, RetainedStreamEvents, RetainedStreamReceipt, StreamAssessment,
-    StreamAssessmentInput, StreamCheckpoint, StreamConfig, StreamCorrelation, StreamEventRef,
-    StreamMatch, StreamObservation, StreamReceipt, StreamResult, StreamTask, assess_stream,
-    run_stream,
+    StreamAssessmentInput, StreamCheckpoint, StreamConfig, StreamCorrelation, StreamEvaluator,
+    StreamEventRef, StreamMatch, StreamObservation, StreamReceipt, StreamResult, StreamTask,
+    assess_stream, run_stream,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

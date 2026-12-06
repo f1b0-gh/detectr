@@ -213,3 +213,11 @@ cargo run --locked --example stream_assessment
 It retains a two-event correlation, resolves two time-scoped CMDB checks from a
 local fixture and prints an `escalate` assessment. Its locally computed pins are
 fixture plumbing; production callers must use independently accepted references.
+
+### Reusing an admitted package
+
+`detectr match-sequence PACKAGE` and `detectr stream-sequence PACKAGE` read ordered JSON lines from standard input. Each request supplies an input file path. For example, `{"input":"batch-0.json"}` evaluates one batch in match mode. In stream mode, `{"input":"step-1.json","predecessor":{"path":"checkpoint-0.json","sha256":"<accepted SHA-256>"}}` resumes a native stream step. The host supplies the digest from the original accepted custody record. Paths resolve in the worker's working directory. A stream request may also specify `"checkpoint_out":"fresh-path.json"` to write the native checkpoint at a new path and return the same artifact reference as `stream --checkpoint-out`. A partial file from a failed write requires a fresh retry path.
+
+Each successful request flushes the same JSON line as the corresponding `match` or `stream` command. EOF closes the finite process. The worker accepts up to 256 requests and 16 KiB per frame including its required newline. A refusal terminates the sequence, preserving previously emitted proposals. The host can retry outstanding steps in a fresh process with their original material. Checkpoint publication and predecessor selection stay with the host.
+
+Rust callers can reuse a `Package` across `evaluate` calls or use `StreamEvaluator::new(&package)` and `run(&task, predecessor)` for successive stream steps. A continuation imports its supplied checkpoint even when the stream and compiled rules match a preceding call. A genesis step starts fresh, and a refused step discards reusable evaluator state.

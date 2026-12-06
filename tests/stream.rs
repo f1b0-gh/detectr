@@ -700,3 +700,41 @@ fn fractional_suppression_restores_through_the_native_timestamp_limit() -> Resul
     assert_eq!(fourth.receipt.matches.len(), 1);
     Ok(())
 }
+
+#[test]
+fn prepared_steps_use_only_the_supplied_accepted_predecessor() -> Result<(), Error> {
+    let package = package(&package_doc())?;
+    let mut evaluator = detectr::StreamEvaluator::new(&package);
+    let first = task(vec![event("e1", 10, "host")], 0, 10, None)?;
+    let initial = run_stream(&package, &first, None)?;
+    assert_eq!(encode(&initial)?, encode(&evaluator.run(&first, None)?)?);
+    let accepted = restore(&initial.checkpoint)?;
+    let second = task(vec![event("e2", 11, "host")], 1, 11, Some(&accepted))?;
+    let expected = encode(&run_stream(&package, &second, Some(&accepted))?)?;
+    for _ in 0..2 {
+        assert_eq!(expected, encode(&evaluator.run(&second, Some(&accepted))?)?);
+    }
+    let mut wrong = second.clone();
+    wrong.from_offset = 2;
+    assert!(matches!(
+        evaluator.run(&wrong, Some(&accepted)),
+        Err(Error::Contract(detectr::Violation::Source))
+    ));
+    assert_eq!(expected, encode(&evaluator.run(&second, Some(&accepted))?)?);
+    let late = task(vec![event("late", 9, "host")], 1, 11, Some(&accepted))?;
+    assert!(matches!(
+        evaluator.run(&late, Some(&accepted)),
+        Err(Error::Contract(detectr::Violation::Event))
+    ));
+    let mut other = first.clone();
+    other.stream_id = "other".into();
+    other.batch.tenant = "another".into();
+    let elsewhere = evaluator.run(&other, None)?;
+    assert_eq!(
+        encode(&run_stream(&package, &other, None)?)?,
+        encode(&elsewhere)?
+    );
+    assert_eq!(expected, encode(&evaluator.run(&second, Some(&accepted))?)?);
+    assert_eq!(encode(&initial)?, encode(&evaluator.run(&first, None)?)?);
+    Ok(())
+}

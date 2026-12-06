@@ -4,6 +4,7 @@ use detectr::{
     StreamCheckpoint, Violation, evaluate, match_iocs, project_events, run_stream,
 };
 mod advice;
+mod sequence;
 mod stream;
 #[cfg(feature = "authoring")]
 mod tooling;
@@ -40,6 +41,11 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
             &decode(&read(Path::new(batch))?)?,
         )?;
         return write_publications(&rows);
+    }
+    if let [command, package] = args
+        && let Some(mode) = sequence::Mode::parse(command)
+    {
+        return sequence::run(mode, Path::new(package));
     }
     if advice::run(args)? {
         return Ok(());
@@ -209,6 +215,7 @@ pub(super) fn help() -> String {
         "       detectr advice-unavailable PROFILE PROFILE_SHA REQUEST REQUEST_SHA REASON",
         "       detectr inspect PACKAGE",
         "       detectr match PACKAGE BATCH",
+        "       detectr match-sequence|stream-sequence PACKAGE < REQUESTS.jsonl",
         "       detectr match-iocs PACKAGE SNAPSHOT BATCH",
         "       detectr stream PACKAGE TASK [CHECKPOINT ACCEPTED_SHA256] [--checkpoint-out FILE]",
         "       detectr project PLAN INPUT ACCEPTED_SHA256 EVALUATED_AT",
