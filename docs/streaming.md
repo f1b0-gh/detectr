@@ -139,13 +139,7 @@ across dependency upgrades.
 
 The host must atomically accept at most one successor for a partition/predecessor,
 retain its receipt and state, and separately reconcile delivery. Detectr does not
-implement that store or prove cross-worker exclusion. Pipelinr provides
-`pipeline::accept_stream_evaluation` to retain the exact receipt, checkpoint and
-findings together and reconstruct pending deliveries after restart. Use one
-canonical custody root per partition/predecessor; production scheduling and
-destination adapters remain host responsibilities. See the
-[Pipelinr contracts](../../pipelinr/docs/pipeline-contracts.md). Enrichment and comparison run as independent
-follow-up tasks and do not hold checkpoint advancement open.
+implement that store or establish cross-worker exclusion. Use one canonical custody root per partition and predecessor. The host retains the checkpoint, receipt and findings together and reconciles pending deliveries after restart. Run enrichment and comparison as separate follow-up tasks. [Pipelinr dispatch and recovery](https://github.com/f1b0-gh/pipelinr/blob/main/docs/finite-publication.md#dispatch-and-recovery)
 
 ## Targeted checks after a correlation
 

@@ -124,7 +124,7 @@ export DETECTR_ICEBERG_CLASSPATH="$(cat "$work/iceberg-classpath")"
  The nested fixture drivers supply
 `ANTALYA_TEST_CONTAINER`, `ANTALYA_TEST_URL`, `ANTALYA_TEST_TOKEN` and
 `RSIGMA_ICEBERG_CATALOG_URL`; do not point this campaign at shared production
-services. See the [runner fixture instructions](../../rsigma-antalya/rsigma-antalya-runner/README.md)
+services. See the runner fixture instructions (`../../rsigma-antalya/rsigma-antalya-runner/README.md`)
 for the current fixture prerequisites. The test binary must be
 built for the selected campaign (`sql_corpus_live`, `sql_roles_live` or `conformance_live` for the other
 campaigns). The fixture driver owns service cleanup. The configurable 1 GB default is a

@@ -47,13 +47,7 @@ from activation of tasks in a deployment. The `detectr` CLI also works without
 default features: streaming commands remain available, while SQL and authoring
 commands require their respective features. See the [build profiles](maintenance.md#build-profiles).
 
-Pipelinr's [deployment manifests](../../pipelinr/docs/deployments.md) select the
-active evaluations for a probe or central installation. They resolve each package
-to its immutable digest and derive its engine from the package's `mode`. A disabled
-route does not require its package or source to be installed. Complementary routes
-have different scopes; a shadow names its primary, uses the other engine and has
-no alert destination. Configuration admission and finite work planning belong to
-Pipelinr; Detectr continues to receive one finite, pinned execution request.
+For each active route, the deployment supplies the immutable package digest, its mode and the scope to evaluate. A shadow evaluation uses the other engine and has no alert destination. Submit one finite, pinned request to Detectr. Pipelinr records and reconciles the component effect. Existing deployments with an outstanding predecessor workflow must resume that original application and directory. [Pipelinr finite-work protocol](https://github.com/f1b0-gh/pipelinr/blob/main/docs/finite-publication.md)
 
 ## Per-task event and result budgets
 
