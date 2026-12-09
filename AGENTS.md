@@ -19,3 +19,7 @@ selected Rust references, and `skills/clickhouse-sql/SKILL.md` for ClickHouse.
 Read these in the shared repository or an installed copy; project contracts,
 dependency constraints and validation commands take precedence over examples.
 Keep maintained instructions and documentation in English.
+
+## Review the user guides
+
+When the supported detection mode, finding contract or worker invocation changes, update the affected guide and examples in the same change. Check commands, local links and the scope of any measurements. Identify the released artifact and tag, or link the reviewed main commit for a source-only product. Keep work plans and unfinished tasks in the existing ignored `local/` workspace.

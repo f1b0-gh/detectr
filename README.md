@@ -14,6 +14,8 @@ and authorization for that activity. Detectr requests that evidence and checks
 its applicability. Missing evidence stays unknown; a familiar executable name or
 low model score cannot dismiss the finding.
 
+Use this main revision for the worker and its finding contract. To try matching before configuring a database or model, start with the local Sigma example below. [detectr source, `14a0e0a2`](https://github.com/f1b0-gh/detectr/tree/14a0e0a2f5a6c8c50549ed8929a505eacb6e36c8)
+
 | Capability | Guide |
 | --- | --- |
 | Finite streaming and SQL detection over hot/Iceberg sources | [Execution choices](docs/execution-modes.md) |

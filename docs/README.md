@@ -9,8 +9,7 @@ status: stable
 
 These guides describe the implemented contracts. Detection and correlation use
 native RSigma/RSigma-Antalya. Alertr runs optional triage in a WASI 0.3 sandbox;
-Kumo CPU/GPU inference remains a separate native service. Designs, experiments
-and execution records belong in ignored `local/`.
+Kumo CPU/GPU inference remains a separate native service.
 
 | Task | Guide |
 | --- | --- |
