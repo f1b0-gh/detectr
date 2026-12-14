@@ -1,0 +1,9 @@
+{"kind":"sysmon","fields":{"EventID":"1","SystemTime":"2024-05-27T12:00:00Z","Computer":"ws","ProcessId":"42","Image":"tool.exe","ProcessGuid":"{ABCDEF01-0000-0000-0000-000000000001}","ParentProcessId":"4","ParentProcessGuid":"{ABCDEF03-0000-0000-0000-000000000003}","LogonId":"0x1234"}}
+{"kind":"sysmon","fields":{"EventID":"3","SystemTime":"2024-05-27T12:00:00Z","Computer":"ws","ProcessId":"42","Image":"tool.exe","SourceIp":"10.0.0.1","DestinationIp":"10.0.0.2","SourcePort":"1234","DestinationPort":"443"}}
+{"kind":"sysmon","fields":{"EventID":"10","SystemTime":"2024-05-27T12:00:00.1234567Z","Computer":"ws","SourceProcessId":"42","SourceImage":"tool.exe","TargetProcessId":"500","TargetImage":"lsass.exe","GrantedAccess":"0x1010","SourceProcessGUID":"{ABCDEF01-0000-0000-0000-000000000001}","TargetProcessGUID":"{ABCDEF02-0000-0000-0000-000000000002}","SourceUser":"example\\alice","TargetUser":"NT AUTHORITY\\SYSTEM"}}
+{"kind":"sysmon","fields":{"EventID":"11","SystemTime":"2024-05-27T12:00:00Z","Computer":"ws","ProcessId":"42","Image":"tool.exe","TargetFilename":"dump.dmp"}}
+{"kind":"sysmon","fields":{"EventID":"22","SystemTime":"2024-05-27T12:00:00Z","Computer":"ws","ProcessId":"42","Image":"tool.exe","QueryName":"example.org"}}
+{"kind":"security","fields":{"EventID":"4624","SystemTime":"2024-05-27T14:00:00+02:00","Computer":"dc","TargetUserName":"alice","LogonType":"3","TargetLogonId":"0x1234"}}
+{"kind":"security","fields":{"EventID":"4625","SystemTime":"2024-05-27T10:30:00-01:30","Computer":"dc","TargetUserName":"bob","LogonType":"3","Status":"0xC000006D"}}
+{"kind":"zeek_conn","fields":{"ts":"1716811211.123456789","uid":"conn1","id.orig_h":"10.0.0.1","id.resp_h":"10.0.0.2","id.orig_p":"1234","id.resp_p":"443","orig_bytes":"100"}}
+{"kind":"zeek_dns","fields":{"ts":"1716811211.123456789","uid":"dns1","id.orig_h":"10.0.0.1","id.resp_h":"10.0.0.2","id.orig_p":"1234","id.resp_p":"53","query":"example.org"}}

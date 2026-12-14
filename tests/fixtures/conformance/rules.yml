@@ -1,0 +1,4 @@
+title: Tool execution
+id: tool
+logsource: {product: windows, category: process_creation}
+detection: {sel: {process.executable: tool.exe}, condition: sel}

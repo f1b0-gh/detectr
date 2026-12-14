@@ -1,0 +1,19 @@
+{
+  "format": "detectr.ioc-package/1",
+  "id": "incoming-cti",
+  "revision": "v1",
+  "mode": "streaming",
+  "source": "threat-feed",
+  "bindings": [
+    {
+      "kind": "ip",
+      "field": "destination.ip",
+      "max_age": 20
+    },
+    {
+      "kind": "domain",
+      "field": "dns.question.name",
+      "max_age": 50
+    }
+  ]
+}

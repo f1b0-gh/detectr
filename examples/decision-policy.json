@@ -1,0 +1,15 @@
+{
+  "format": "detectr.decision-policy/1",
+  "id": "reviewed-diagnostic",
+  "revision": "1",
+  "package_sha256": "1ee33c0cf57cd4b66f19cd145e794013c477cb753774c43bdddb3fbef18f4500",
+  "rule_id": "lsass",
+  "profile": "approved_diagnostic_v1",
+  "review": {
+    "status": "reviewed",
+    "reviewer": "fixture-service-owner",
+    "reference": "synthetic-review-only",
+    "reviewed_at": 10,
+    "valid_until": 30
+  }
+}

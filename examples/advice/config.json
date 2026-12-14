@@ -1,0 +1,5 @@
+{
+  "format": "detectr.advice-config/2",
+  "enabled": true,
+  "num_estimators": 4
+}

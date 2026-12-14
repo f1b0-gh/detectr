@@ -1,0 +1,28 @@
+{
+  "format": "detectr.ioc-snapshot/1",
+  "tenant": "acme",
+  "source": "threat-feed",
+  "revision": "feed-v1",
+  "retrieved_at": 95,
+  "expires_at": 130,
+  "indicators": [
+    {
+      "id": "bad-ip",
+      "kind": "ip",
+      "value": "192.0.2.5",
+      "observed_at": 90,
+      "applies_from": 80,
+      "applies_until": 120,
+      "expires_at": 115
+    },
+    {
+      "id": "bad-domain",
+      "kind": "domain",
+      "value": "evil.example",
+      "observed_at": 90,
+      "applies_from": 80,
+      "applies_until": 120,
+      "expires_at": 140
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "format": "detectr.stream-spec-case/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "package": {
+    "checks": [],
+    "format": "detectr.package/2",
+    "id": "counts",
+    "mode": "streaming",
+    "revision": "1",
+    "rules": "title: Base\nid: base\nlogsource: {product: network, category: connection}\ndetection: {sel: {E: a}, condition: sel}\n---\ntitle: Count\nid: count\ncorrelation:\n  type: event_count\n  rules: [base]\n  group-by: [host]\n  timespan: 10s\n  condition: {gte: 2}\n",
+    "stream": {
+      "max_entries": 32,
+      "max_groups": 4,
+      "reset_on_match": false,
+      "suppress_seconds": 5
+    }
+  },
+  "steps": [
+    {
+      "checkpoint_from": null,
+      "task": {
+        "format": "detectr.stream-task/1",
+        "stream_id": "logs",
+        "from_offset": 0,
+        "predecessor_sha256": null,
+        "watermark": 10,
+        "batch": {
+          "format": "detectr.batch/1",
+          "tenant": "acme",
+          "evaluated_at": 100,
+          "events": [
+            {
+              "id": "e0",
+              "at": 10,
+              "logsource": {
+                "product": "network",
+                "category": "connection"
+              },
+              "fields": {
+                "E": "a",
+                "host": "asset"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "checkpoint_from": 0,
+      "task": {
+        "format": "detectr.stream-task/1",
+        "stream_id": "logs",
+        "from_offset": 1,
+        "predecessor_sha256": "c202f40a1725684406d1520049eda1671a9d79ceb1579c61a07e27a31713a33b",
+        "watermark": 11,
+        "batch": {
+          "format": "detectr.batch/1",
+          "tenant": "acme",
+          "evaluated_at": 100,
+          "events": [
+            {
+              "id": "e1",
+              "at": 11,
+              "logsource": {
+                "product": "network",
+                "category": "connection"
+              },
+              "fields": {
+                "E": "a",
+                "host": "asset"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "checkpoint_from": 1,
+      "task": {
+        "format": "detectr.stream-task/1",
+        "stream_id": "logs",
+        "from_offset": 2,
+        "predecessor_sha256": "702d154fe023b2bb3b5cb378f45f21a10147e7094896568bf08e6dd6430c7089",
+        "watermark": 12,
+        "batch": {
+          "format": "detectr.batch/1",
+          "tenant": "acme",
+          "evaluated_at": 100,
+          "events": [
+            {
+              "id": "e2",
+              "at": 12,
+              "logsource": {
+                "product": "network",
+                "category": "connection"
+              },
+              "fields": {
+                "E": "a",
+                "host": "asset"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "checkpoint_from": 2,
+      "task": {
+        "format": "detectr.stream-task/1",
+        "stream_id": "logs",
+        "from_offset": 3,
+        "predecessor_sha256": "0f0a0523ae96b55a832de6f4c40208996ea3f35cb346e9bb0ad3c5be30b9720e",
+        "watermark": 16,
+        "batch": {
+          "format": "detectr.batch/1",
+          "tenant": "acme",
+          "evaluated_at": 100,
+          "events": [
+            {
+              "id": "e3",
+              "at": 16,
+              "logsource": {
+                "product": "network",
+                "category": "connection"
+              },
+              "fields": {
+                "E": "a",
+                "host": "asset"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

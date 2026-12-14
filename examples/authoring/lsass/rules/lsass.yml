@@ -1,0 +1,4 @@
+title: LSASS access
+id: lsass
+logsource: {product: windows, category: process_access}
+detection: {sel: {TargetImage|endswith: '\lsass.exe'}, condition: sel}

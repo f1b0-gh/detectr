@@ -1,0 +1,28 @@
+{
+  "format": "detectr.ioc-spec-observation/1",
+  "implementation_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "input_sha256": "1c11f2a4604dbcea98d1231e174ec77198aef7eff06de8f2dfde732991c78fe6",
+  "steps": [
+    {
+      "accepted_snapshot_sha256": "1a0c7d232f0db4237bcaa5d65f40e20a882cff9f212f33d475624b663e85ac6b",
+      "receipt": {
+        "format": "detectr.ioc-alerts/2",
+        "package_sha256": "34f2fe9db1a492e88693f982be23120db3e820e34b669447a0d30e8ac6214484",
+        "snapshot_sha256": "22d8709f53f5185a809fc87cf0140d2e2bf809184e1ba3f24e9bc454d5a786da",
+        "batch_sha256": "309b1d16659875fc50e22a59964ccb1b01d8c0ab16f68836a6f0f75e622ad778",
+        "source": "feed",
+        "source_revision": "r1",
+        "feed_status": "stale",
+        "coverage": "complete",
+        "coverage_complete": false,
+        "processed": 0,
+        "missing_field_values": 0,
+        "expired_indicators": [
+          "bad-ip"
+        ],
+        "revoked_indicators": [],
+        "alerts": []
+      }
+    }
+  ]
+}
