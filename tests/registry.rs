@@ -18,9 +18,7 @@ enum TestError {
     Int(#[from] std::num::TryFromIntError),
 }
 fn fixture(mode: &str, config: &NativeConfig) -> Result<(Vec<u8>, Scope, Context), TestError> {
-    let mut v: Value = serde_json::from_str(include_str!(
-        "../../rsigma-antalya/tests/registry/fixtures/site-v1.json"
-    ))?;
+    let mut v: Value = serde_json::from_str(include_str!("fixtures/site-v1.json"))?;
     let now = i64::try_from(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
