@@ -93,38 +93,59 @@ impl Usage<'_> {
                 .any(|g| g.entries.max(g.refs) > config.group_limit())
     }
 
-    fn victims(mut self, config: &StreamConfig) -> Evictions {
-        let mut victims = Evictions::new();
-        // Recompute pressure after each removal. In particular, a suppression-only
-        // group cannot help an overfull reference buffer.
-        while self.exceeds(config) {
-            let entries_full = self.entries > config.max_entries;
-            let refs_full = self.refs > config.max_entries;
-            let Some((&key, _)) = self.groups.iter().min_by_key(|(key, group)| {
-                let over_cap = group.entries.max(group.refs) > config.group_limit();
-                let relief = (if entries_full { group.entries } else { 0 }).max(if refs_full {
-                    group.refs
-                } else {
-                    0
-                });
-                // Remove offenders first, then the largest contributor to the
-                // exhausted budget. Group-count pressure alone uses activity.
-                (Reverse(over_cap), Reverse(relief), group.last, **key)
-            }) else {
-                break;
-            };
-            if let Some(group) = self.groups.remove(&key) {
-                self.entries -= group.entries;
-                self.refs -= group.refs;
-                victims
-                    .entry(key.0.to_owned())
-                    .or_default()
-                    .insert(key.1.to_vec());
+    fn reductions(mut self, config: &StreamConfig) -> Result<Reductions, Error> {
+        let mut plan = Reductions::default();
+        // Only a group-count overflow needs to clear a whole key and its
+        // suppression clock. Resolve that pressure before trimming entries.
+        while self.groups.len() > config.max_groups {
+            let (&key, _) = self
+                .groups
+                .iter()
+                .min_by_key(|(key, group)| (group.last, **key))
+                .ok_or(Error::Contract(Violation::Source))?;
+            let group = self
+                .groups
+                .remove(&key)
+                .ok_or(Error::Contract(Violation::Source))?;
+            self.refs -= group.refs;
+            plan.remove
+                .entry(key.0.into())
+                .or_default()
+                .insert(key.1.to_vec());
+        }
+        // Every aggregate entry has a reference. Missing numeric values
+        // can add extra references, making this the tighter of the budgets.
+        for (key, group) in &mut self.groups {
+            if group.entries > group.refs {
+                return Err(Error::Contract(Violation::Source));
+            }
+            if group.refs > config.group_limit() {
+                self.refs -= group.refs - config.group_limit();
+                group.refs = config.group_limit();
+                plan.trim.insert((key.0.into(), key.1.to_vec()), group.refs);
             }
         }
-        victims
+        while self.refs > config.max_entries {
+            let (key, group) = self
+                .groups
+                .iter_mut()
+                .min_by_key(|(key, group)| (Reverse(group.refs), group.last, **key))
+                .ok_or(Error::Contract(Violation::Source))?;
+            group.refs -= 1;
+            self.refs -= 1;
+            plan.trim.insert((key.0.into(), key.1.to_vec()), group.refs);
+        }
+        Ok(plan)
     }
 }
+
+#[derive(Default)]
+struct Reductions {
+    remove: Evictions,
+    trim: BTreeMap<(String, Vec<Option<String>>), usize>,
+}
+
+pub(super) type Losses = BTreeMap<String, u64>;
 
 /// Apply capacity only to freshly produced state. Imported state and frozen
 /// artifacts must already fit, even when the package permits eviction.
@@ -133,17 +154,22 @@ pub(super) fn enforce_capacity(
     config: &StreamConfig,
     engine: &mut rsigma_eval::CorrelationEngine,
     now: u64,
-) -> Result<u64, Error> {
+) -> Result<Losses, Error> {
     let mut snapshot = engine.export_state();
+    let compacted = config.on_capacity == CapacityPolicy::EvictOldest
+        && super::retention::compact(&mut snapshot)?;
     let usage = inspect(collection, &snapshot, now)?;
+    let mut losses = Losses::new();
     if !usage.exceeds(config) {
-        return Ok(0);
+        if compacted {
+            engine.try_import_state(snapshot)?;
+        }
+        return Ok(losses);
     }
     if config.on_capacity == CapacityPolicy::Refuse {
         return Err(Error::Contract(Violation::Limit));
     }
-    let victims = usage.victims(config);
-    // A group owns its aggregate, witnesses, provenance and suppression together.
+    let plan = usage.reductions(config)?;
     fn prune<T>(
         map: &mut std::collections::HashMap<String, Vec<(GroupKey, T)>>,
         victims: &Evictions,
@@ -155,13 +181,20 @@ pub(super) fn enforce_capacity(
             !groups.is_empty()
         });
     }
-    prune(&mut snapshot.windows, &victims);
-    prune(&mut snapshot.contributions, &victims);
-    prune(&mut snapshot.event_ref_buffers, &victims);
-    prune(&mut snapshot.last_alert, &victims);
+    prune(&mut snapshot.windows, &plan.remove);
+    prune(&mut snapshot.contributions, &plan.remove);
+    prune(&mut snapshot.event_ref_buffers, &plan.remove);
+    prune(&mut snapshot.last_alert, &plan.remove);
+    for (id, keys) in plan.remove {
+        losses.insert(id, keys.len() as u64);
+    }
+    for ((id, key), keep) in plan.trim {
+        super::retention::trim(&mut snapshot, &id, &key, keep)?;
+        *losses.entry(id).or_default() += 1;
+    }
     validate(collection, config, &snapshot, now)?;
     engine.try_import_state(snapshot)?;
-    Ok(victims.values().map(|keys| keys.len() as u64).sum())
+    Ok(losses)
 }
 
 fn validate(

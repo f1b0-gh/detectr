@@ -9,8 +9,8 @@ decision records what a policy permits the caller to conclude from the evidence.
 1. The host supplies the [package](examples/sigma-package.json) and a
    [batch](examples/sigma-batch.json) for tenant `acme`. The same event can
    arrive in a [Parquet snapshot](examples/ursus-source.json). In that case
-   [the Ursus adapter](src/ursus.rs) asks `rsigma-ursus-native` for rows up to
-   the evaluation cutoff and constructs a batch.
+   [the Ursus adapter](src/ursus.rs) asks `rsigma-ursus-native` for rows in
+   the requested time range and constructs a batch.
 2. [Package admission](src/matching.rs) checks the mode, rule identities and
    evidence selectors. RSigma matches `cmd /c whoami` on a Windows process
    creation event. The receipt pairs rule `whoami` with occurrence `event-1`
@@ -55,12 +55,13 @@ Replaying the same ordered history preserves occurrence identities.
 
 Capacity is shared by all live rule and group pairs in a partition. Strict
 execution refuses an overfull step and leaves its predecessor available.
-A package may opt into [whole-group eviction](docs/streaming.md#capacity-and-incomplete-history).
-Entry pressure removes the largest contributor to the exhausted budget.
-Group-count pressure removes the least recently active pair. Receipts that
-cover incomplete history cannot enter assessment. Plain sliding windows
-recover once the last eviction lies outside every window. Suppression and
-reset-on-match can propagate the loss across windows and require replay.
+With [eviction](docs/streaming.md#capacity-and-incomplete-history), a
+distinct count retains one current witness per value. Entry pressure trims
+the oldest inputs from overfull groups and preserves suppression. Group-count
+pressure removes the least recently active pair. A receipt names the rules
+that lost history. Other rules remain eligible for assessment. Each affected
+rule recovers after the lost inputs expire and any uncertainty about
+suppression or resets has cleared.
 
 ### What the identifiers mean
 

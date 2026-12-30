@@ -471,3 +471,77 @@ fn one_nanosecond_past_the_loss_window_restores_assessment() -> Result<(), Error
     assert_eq!(assess_stream(&p, &inputs[0], &[])?.requests.len(), 1);
     Ok(())
 }
+
+#[test]
+fn loss_only_withholds_the_affected_rule_from_assessment_and_decision() -> Result<(), Error> {
+    let mut doc = package_doc();
+    doc["checks"] = json!([]);
+    let extra = r#"---
+title: Other inputs
+id: noisy-base
+logsource: {product: network, category: connection}
+detection: {sel: {action: noise}, condition: sel}
+---
+title: Other count
+id: noisy
+correlation:
+  type: event_count
+  rules: [noisy-base]
+  group-by: [host]
+  timespan: 4s
+  condition: {gte: 2}
+"#;
+    let rules = doc["rules"]
+        .as_str()
+        .ok_or(Error::Contract(detectr::Violation::Rules))?;
+    doc["rules"] = json!(format!("{rules}{extra}"));
+    doc["stream"] =
+        json!({"on_capacity":"evict_oldest","max_entries_per_group":2,"suppress_seconds":2});
+    let package = Package::admit(&encode(&doc)?)?;
+    let mut noise = [event("a", 5), event("b", 6), event("c", 7)];
+    for row in &mut noise {
+        row["fields"]["action"] = json!("noise");
+    }
+    let clean = [event("d", 10), event("e", 11)];
+    let events = noise.into_iter().chain(clean.clone()).collect();
+    let result = run_stream(&package, &task(events, 0, None)?, None)?;
+    assert_eq!(result.receipt.matches.len(), 2);
+    assert_eq!(
+        result.receipt.degraded_rules.iter().collect::<Vec<_>>(),
+        ["noisy"]
+    );
+    let receipt = encode(&result.receipt)?;
+    let projection = json!({"format":"detectr.stream-events/1","tenant":"acme","stream_id":"network-1","events":clean});
+    let inputs = bind(&package, &receipt, &projection)?;
+    assert_eq!(inputs.len(), 1);
+    let assessment = assess_stream(&package, &inputs[0], &[])?;
+    assert_eq!(assessment.observation.matched.rule_id, "count");
+    assert_eq!(assessment.observation.receipt_sha256, digest(&receipt));
+    let bytes = encode(&json!({
+        "format":"detectr.decision-policy/1","id":"route","revision":"1","package_sha256":package.pin(),
+        "rule_id":"count","profile":"escalate_only",
+        "review":{"status":"reviewed","reviewer":"owner","reference":"review","reviewed_at":1,"valid_until":200}
+    }))?;
+    let policy = detectr::DecisionPolicy::admit(&package, &bytes, &digest(&bytes))?;
+    let decision = detectr::decide_stream(&package, &inputs[0], &policy, &[])?;
+    assert_eq!(
+        decision.disposition(),
+        detectr::DecisionDisposition::Escalate
+    );
+    for ids in [
+        json!([]),
+        json!(["base"]),
+        json!(["unknown"]),
+        json!(["noisy", "count"]),
+    ] {
+        let mut bad: Value = decode(&receipt)?;
+        bad["degraded_rules"] = ids;
+        assert!(bind(&package, &encode(&bad)?, &projection).is_err());
+    }
+    let cp = &result.checkpoint;
+    let mut next = task(vec![], 5, Some(cp.pin()))?;
+    next.watermark = 12;
+    let recovered = run_stream(&package, &next, Some(cp))?;
+    assert!(recovered.receipt.degraded.is_none());
+    Ok(())
+}
