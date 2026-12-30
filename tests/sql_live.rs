@@ -916,7 +916,7 @@ async fn qualify_evidence_bundle_bound(
 }
 
 #[test]
-#[ignore = "run with ../antalya-rs/scripts/fixture.py"]
+#[ignore = "run with local/dependencies/antalya-rs/scripts/fixture.py in an owned fixture"]
 fn one_nanosecond_windows_bind_exact_events_to_enrichr_requests() -> TestResult {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

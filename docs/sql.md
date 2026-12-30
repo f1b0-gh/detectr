@@ -350,11 +350,11 @@ setting `CARGO_TARGET_DIR` to an owned run directory under `/tmp/detectr/`:
 
 ```sh
 python3 local/dependencies/antalya-rs/scripts/fixture.py \
-  cargo test --locked --test sql_live -- --ignored --nocapture
+  cargo test --locked -p detectr --test sql_live -- --ignored --nocapture
 ```
 
 The fixture creates its own pinned Docker server, temporary credentials and
 internal network, and removes that container/network afterwards. No ambient
 production endpoint or credential is used. Regular `cargo test --locked` runs
-the pure contracts and reports this live test as ignored; the explicit fixture
+the pure contracts and reports these live tests as ignored. The explicit fixture
 command must pass separately to claim live qualification.
