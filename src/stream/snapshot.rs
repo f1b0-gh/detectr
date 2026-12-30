@@ -1,4 +1,4 @@
-use super::{StreamConfig, package::ENGINE_CAP};
+use super::{CapacityPolicy, StreamConfig, package::ENGINE_CAP};
 use crate::contracts::codec::{decode, encode};
 use crate::{Error, Violation};
 use enrichr::valid_text;
@@ -21,6 +21,18 @@ pub(super) fn restore(
     let roundtrip: Value = decode(&encode(&snapshot)?)?;
     if roundtrip != *value {
         return Err(Error::Contract(Violation::Source));
+    }
+    // Only imported bytes can override the engine's private reference buffer cap.
+    for buffers in value["event_ref_buffers"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+    {
+        for pair in buffers.as_array().into_iter().flatten() {
+            if pair[1]["max_events"] != ENGINE_CAP {
+                return Err(Error::Contract(Violation::Source));
+            }
+        }
     }
     validate(collection, config, &snapshot, now)?;
     history(collection, config, &snapshot, now, last_event)?;
@@ -46,24 +58,121 @@ pub(super) fn freeze(
     for groups in snapshot.event_ref_buffers.values_mut() {
         groups.sort_by(|a, b| a.0.0.cmp(&b.0.0));
     }
-    // Upstream maps also occur inside windows and snapshot definitions. A
-    // checkpoint's digest must be stable when serde_json preserves insertion order.
+    // Keep checkpoint digests stable even with serde_json preserve_order.
     let mut state: Value = decode(&encode(&snapshot)?)?;
     state.sort_all_objects();
     Ok(state)
 }
 
-pub(super) fn validate(
+#[derive(Default)]
+struct GroupUsage {
+    last: i64,
+    entries: usize,
+    refs: usize,
+}
+
+type Key<'a> = (&'a str, &'a [Option<String>]);
+type Evictions = BTreeMap<String, BTreeSet<Vec<Option<String>>>>;
+
+#[derive(Default)]
+struct Usage<'a> {
+    groups: BTreeMap<Key<'a>, GroupUsage>,
+    entries: usize,
+    refs: usize,
+}
+
+impl Usage<'_> {
+    fn exceeds(&self, config: &StreamConfig) -> bool {
+        self.groups.len() > config.max_groups
+            || self.entries > config.max_entries
+            || self.refs > config.max_entries
+    }
+
+    fn victims(mut self, config: &StreamConfig) -> Evictions {
+        let mut order: Vec<_> = self
+            .groups
+            .iter()
+            .map(|(key, group)| (group.last, *key))
+            .collect();
+        // Never use engine hash-map iteration to break timestamp ties.
+        order.sort_unstable();
+        let mut victims = Evictions::new();
+        for (_, key) in order {
+            if !self.exceeds(config) {
+                break;
+            }
+            if let Some(group) = self.groups.remove(&key) {
+                self.entries -= group.entries;
+                self.refs -= group.refs;
+                victims
+                    .entry(key.0.to_owned())
+                    .or_default()
+                    .insert(key.1.to_vec());
+            }
+        }
+        victims
+    }
+}
+
+/// Apply capacity only to freshly produced state. Imported state and frozen
+/// artifacts must already fit, even when the package permits eviction.
+pub(super) fn enforce_capacity(
+    collection: &SigmaCollection,
+    config: &StreamConfig,
+    engine: &mut rsigma_eval::CorrelationEngine,
+    now: u64,
+) -> Result<u64, Error> {
+    let mut snapshot = engine.export_state();
+    let usage = inspect(collection, &snapshot, now)?;
+    if !usage.exceeds(config) {
+        return Ok(0);
+    }
+    if config.on_capacity == CapacityPolicy::Refuse {
+        return Err(Error::Contract(Violation::Limit));
+    }
+    let victims = usage.victims(config);
+    // A group owns its aggregate, witnesses, provenance and suppression together.
+    fn prune<T>(
+        map: &mut std::collections::HashMap<String, Vec<(GroupKey, T)>>,
+        victims: &Evictions,
+    ) {
+        map.retain(|id, groups| {
+            if let Some(keys) = victims.get(id) {
+                groups.retain(|(key, _)| !keys.contains(&key.0));
+            }
+            !groups.is_empty()
+        });
+    }
+    prune(&mut snapshot.windows, &victims);
+    prune(&mut snapshot.contributions, &victims);
+    prune(&mut snapshot.event_ref_buffers, &victims);
+    prune(&mut snapshot.last_alert, &victims);
+    validate(collection, config, &snapshot, now)?;
+    engine.try_import_state(snapshot)?;
+    Ok(victims.values().map(|keys| keys.len() as u64).sum())
+}
+
+fn validate(
     collection: &SigmaCollection,
     config: &StreamConfig,
     snapshot: &CorrelationSnapshot,
     now: u64,
 ) -> Result<(), Error> {
+    if inspect(collection, snapshot, now)?.exceeds(config) {
+        return Err(Error::Contract(Violation::Limit));
+    }
+    Ok(())
+}
+
+fn inspect<'a>(
+    collection: &SigmaCollection,
+    snapshot: &'a CorrelationSnapshot,
+    now: u64,
+) -> Result<Usage<'a>, Error> {
     if snapshot.version != 8 || !snapshot.event_buffers.is_empty() {
         return Err(Error::Contract(Violation::Source));
     }
-    let mut groups = BTreeSet::new();
-    let mut entries = 0usize;
+    let mut usage = Usage::default();
     for (id, windows) in &snapshot.windows {
         let corr = correlation(collection, id)?;
         let mut unique = BTreeSet::new();
@@ -72,8 +181,11 @@ pub(super) fn validate(
             if !unique.insert(&key.0) {
                 return Err(Error::Contract(Violation::Source));
             }
-            groups.insert((id, &key.0));
-            entries = entries
+            let group = usage.groups.entry((id, &key.0)).or_default();
+            group.last = state.latest_timestamp().unwrap_or_default();
+            group.entries = state.entry_count();
+            usage.entries = usage
+                .entries
                 .checked_add(state.entry_count())
                 .ok_or(Error::Contract(Violation::Limit))?;
             match (corr.correlation_type, state) {
@@ -110,21 +222,24 @@ pub(super) fn validate(
             }
         }
     }
-    let buffers: Value = decode(&encode(&snapshot.event_ref_buffers)?)?;
-    let mut refs = 0usize;
     for (id, buffers_for_rule) in &snapshot.event_ref_buffers {
         let corr = correlation(collection, id)?;
         let mut unique = BTreeSet::new();
-        for (index, (key, buffer)) in buffers_for_rule.iter().enumerate() {
+        for (key, buffer) in buffers_for_rule {
             group(corr, key)?;
-            if !unique.insert(&key.0) || buffers[id][index][1]["max_events"] != ENGINE_CAP {
+            if !unique.insert(&key.0) {
                 return Err(Error::Contract(Violation::Source));
             }
-            groups.insert((id, &key.0));
-            refs = refs
+            let group = usage.groups.entry((id, &key.0)).or_default();
+            group.refs = buffer.len();
+            usage.refs = usage
+                .refs
                 .checked_add(buffer.len())
                 .ok_or(Error::Contract(Violation::Limit))?;
             let events = buffer.refs();
+            if let Some(latest) = events.last() {
+                group.last = group.last.max(latest.timestamp);
+            }
             if events
                 .iter()
                 .any(|e| e.id.as_deref().is_none_or(|id| !valid_text(id)))
@@ -142,15 +257,12 @@ pub(super) fn validate(
             if !unique.insert(&key.0) {
                 return Err(Error::Contract(Violation::Source));
             }
-            groups.insert((id, &key.0));
+            let group = usage.groups.entry((id, &key.0)).or_default();
+            group.last = group.last.max(*at);
             times(std::iter::once(*at), now)?;
         }
     }
-    if groups.len() > config.max_groups || entries > config.max_entries || refs > config.max_entries
-    {
-        return Err(Error::Contract(Violation::Limit));
-    }
-    Ok(())
+    Ok(usage)
 }
 
 fn correlation<'a>(
