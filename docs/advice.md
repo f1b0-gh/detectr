@@ -1,22 +1,15 @@
 ---
 type: reference
 title: Optional process advice
-description: Prepare and validate bounded Kumo requests and responses without decision authority.
+description: Prepare bounded process-advice requests and validate responses against their accepted inputs.
 status: stable
 ---
 
 # Optional process advice
 
-Here, **Kumo** means the pretrained **Kumo Tabular** model exposed by NVIDIA's
-[Structured Data Models library](https://github.com/NVIDIA/structured-data-models).
-It predicts class labels for table rows from labelled context examples. Detectr
-uses that numerical interface for optional triage advice; it does not run a
-conversational agent or use the model as a source of verified facts.
-
-Detectr prepares a small Kumo Tabular classification request from retained native
-Sigma matches and validates its bound response. The optional
-[Kumo worker](../adapters/kumo/README.md) performs finite CPU/GPU inference. Ordinary `match`, `stream`, SQL and
-guarded decisions never invoke a model. Advice cannot construct a
+Detectr prepares a classification request from retained native Sigma matches and
+validates a response from an external service. Ordinary `match`, `stream`, SQL
+and guarded decisions never invoke a model. Advice cannot construct a
 `GuardedDecision`, clear an unknown, suppress a match or authorize a response.
 
 This recipe accepts native `detectr.matches/1` receipts with their finite batch.
@@ -27,11 +20,9 @@ not a calibrated probability that an event is malicious.
 
 ## The service boundary
 
-The inference service is intended to be exposed as a **GNAP Resource Server (RS)**.
-The maintained worker is a finite stdin/stdout process; it implements neither a
-network listener nor GNAP authorization. Its host must enforce access and budgets.
-An accepted model profile binds its nonsecret logical `resource_server` identity and declared model revision, size
-and CPU/CUDA device. The identity is a deployment label (ASCII letters, digits, `.`, `_`, `-`)
+An accepted model profile binds the logical `resource_server` identity of a
+GNAP Resource Server (RS), its declared model revision, size and CPU/CUDA device.
+The identity is a deployment label (ASCII letters, digits, `.`, `_`, `-`)
 or an `urn:` name with nonempty colon-separated components from that alphabet.
 Endpoint URLs, userinfo, whitespace, queries and fragments are rejected.
 The host must resolve that identity, obtain and present appropriate
@@ -43,16 +34,9 @@ calls and stores no tokens, endpoint credentials or client keys.
 right to call the RS. Neither a digest nor a model profile is a GNAP grant.
 The closed `detectr.advice-response/2` response binds the exact request digest,
 profile digest, declared model revision and ordered candidate IDs. Detectr rejects
-substituted or reordered identities before accepting scores. The worker compares
-wire metadata with its independently accepted deployment manifest and loads the
-manifest's SHA256-verified local checkpoint. It checks the complete installed
-Python distribution/version inventory and actual model device.
-
-These checks do not attest remote code or weights. An authenticated service can
-still make false assertions; the host owns deployment provenance and transport
-trust. `model_attested` remains `false`. Software version inventory detects drift;
-reproducible installation additionally requires separately retained package or
-image artifacts, as described in the worker guide.
+substituted or reordered identities before accepting scores. The host owns
+deployment provenance and transport trust. Checked results carry
+`model_attested: false`.
 
 ## Inputs and commands
 
@@ -66,8 +50,7 @@ The maintained [example configuration](../examples/advice/config.json) uses:
 Both fields are required. `num_estimators` is an integer from 1 through 32, even
 when disabled. Four is the sample setting, not an implicit parser default.
 Unknown/duplicate fields, null values, unsupported versions, invalid digests and
-oversized artifacts are rejected. There is no Kumo Cargo feature or mutable
-global toggle. Ordinary detection never invokes inference.
+oversized artifacts are rejected.
 
 ```text
 # Disabled configuration requires no model inputs:
@@ -125,11 +108,8 @@ available; Pipelinr must use the configured path to apply its activation choice.
 For an existing request, `advice-unavailable ... disabled` records unavailability
 while preserving its candidates.
 
-A profile selects model identity, device and projection; neither the profile nor
-`enabled: true` grants execution permission. Detectr's toggle is implemented;
-Pipelinr deployment wiring and production inference dispatch remain pending.
-`off`/`shadow`/`advisory` modes are not configuration keys, and detection-engine
-shadow routes do not enable Kumo.
+A profile selects model identity, device and projection. Dispatch requires
+separate authorization from the host.
 
 All SHA256 arguments are independently accepted, lowercase digests of the exact
 artifact bytes. Do not replace them with hashes computed from untrusted new
@@ -157,7 +137,7 @@ A profile uses this closed shape (replace the deployment revision and RS):
 ```json
 {
   "format": "detectr.model-profile/1",
-  "resource_server": "urn:gnap:rs:kumo",
+  "resource_server": "urn:gnap:rs:process-advice",
   "model_revision": "your-accepted-deployment-revision",
   "device": "cuda",
   "model_size": "large",
@@ -175,10 +155,6 @@ A profile uses this closed shape (replace the deployment revision and RS):
 
 `device` is `cpu` or `cuda`; `model_size` is `small`, `medium` or `large`.
 Changing the profile changes its pin and requires a matching historical context.
-The maintained adapter supports SDM 0.2.1 with explicit local checkpoints.
-CPU/small and CUDA/large are the live qualification profiles. Select CPU explicitly by setting `device` to `cpu` and `model_size` to
-`small`, with its own accepted revision, profile pin and historical context.
-No automatic CPU fallback or model installation occurs in Detectr.
 
 The context is a closed `detectr.advice-context/1` object with `tenant`,
 `profile_sha256` and `rows`. Each row contains `event_id`, `event_at`, `known_at`,
@@ -252,55 +228,94 @@ matching receipt remains usable. Profiles, context, request and response reject
 unknown fields and duplicate JSON keys. Pipelinr owns budgets, retries,
 unavailability policy and custody.
 
-## Worker deployment and replay
-
-The optional [Kumo worker](../adapters/kumo/README.md) reads one minimized wire/2
-artifact and writes one response/2 artifact. An accepted deployment manifest
-selects the logical RS, profile, model revision, CPU/CUDA device, local checkpoint
-path/size/hash, exact software inventory and thread limits. Provision software and
-weights separately; inference neither downloads assets nor falls back to another
-device. The worker validates input before loading the model and emits bounded,
-structured failures. The host supplies memory, execution and network isolation.
+## Response replay
 
 Retain the exact request and response bytes before accepting their digests. Replay
-uses `advice-check` on those artifacts without calling the worker again. A new
-inference is a new execution, even with identical inputs; model scores can differ.
+uses `advice-check` on those artifacts. A new inference is a new execution, even
+with identical inputs, and model scores can differ.
 The response checker accepts only bound `detectr.advice-response/2` documents.
 `detectr.advice-request/1` remains supported for admission and wire/2 generation;
 it has no receipt digest. Version-2 requests and results bind the retained receipt.
 An unbound response cannot be made valid by inventing binding metadata.
 
-Pipelinr still needs deployment/task wiring, authorized dispatch, custody and
-failure/replay integration. The worker and Detectr CLI do not implement these
-orchestration responsibilities.
+## Publishing native findings and later advice
 
-## Sandboxed triage
+`detectr finding-publications RECEIPT RECEIPT_SHA BATCH` verifies the exact
+retained `detectr.matches/1` bytes and the receipt's binding to the original
+batch. It emits a JSON array with one `detectr.finding-publication/1` record
+per rule/event occurrence, in receipt order. An accepted zero-match receipt
+produces `[]`. The batch's match budget applies, up to 4,096. Pipelinr can
+hand the finding array to Alertr before any model work begins.
 
-Detectr prepares the numerical advice request with `detectr.advice-config/1` and validates the model response. For a sandboxed policy step, pass the admitted request to `alertr triage` with its pinned `detectr.triage-config/1` configuration. Pipelinr owns dispatch and replay. [Alertr triage guide](https://github.com/f1b0-gh/alertr/blob/main/docs/triage.md)
+Each `finding` record contains its tenant, publication and candidate IDs,
+receipt digest, source event ID, UTC `observed_at`, and a nested ECSpect-next
+`event`. The native class is `detection`, the activity is `alert`, and the
+dataset is `detectr.matches`. The event's `@timestamp` equals `observed_at`.
+A floored projection supplies the original nanoseconds in
+`detectr.timestamp_ns`. Publication checks that instant against the batch's
+evaluation cutoff and the event's whole second. Without that field it uses the
+event time in the declared batch unit. The native matcher requires exact whole
+seconds for `detectr.batch/2` events and their cutoff.
 
-## Experiment settings and skewed cohorts
+Prepare any later advice with `advice-prepare-receipt` using the same receipt
+bytes and pin. Retain the prepared request and service response under their
+independently accepted byte digests. Then run both commands on those artifacts.
 
-The [GUIDE preparation sample](../examples/guide/README.md) references the same
-v2 inference configuration from a separate experiment file. It records context
-selection, query batching, finite preparation budgets and exact effective-input
-hashes. Deployment device/weights/software/threads remain in the existing
-[Kumo deployment manifest](../adapters/kumo/README.md).
+```text
+detectr advice-check PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA
+detectr advice-publications PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA
+```
 
-The sample prepares generic experimental GUIDE payloads, not process-summary
-wire requests. Its supplied-prediction evaluator reports class proportions,
-per-class precision/recall/F1, macro-F1 and balanced accuracy alongside accuracy.
-A majority-class predictor can have high accuracy while missing every minority
-class; missing class support remains explicit. These metrics do not establish
-production attack prevalence, calibration or GUIDE inference qualification.
+Retain the first command's stdout including its final LF. Its SHA-256 is the
+`result_sha256` in every `advice` record emitted by the second command.
+Publication verifies the v2 request's receipt binding and checks the bound
+response, candidate order, model/backend identity and scores. The record links
+to the base through `base_publication_id` and carries the tenant, candidate
+ID, receipt and profile digests, model revision and raw scores keyed by class
+name. Model calibration and deployment attestation require separate evidence.
+The model's 128-candidate maximum applies to advice preparation.
 
-## Publish findings and checked advice
+Identifiers are lowercase SHA-256 of compact UTF-8 JSON arrays. The candidate
+array is `["detectr.advice-candidate/1", tenant, package_sha256, rule_id,
+event_id, event_at_seconds]`. A finding uses `["detectr.finding-publication/1",
+"finding", receipt_sha256, candidate_id]`. An advisory publication uses
+`["detectr.finding-publication/1", "advice", result_sha256, candidate_id]`.
+Replaying the same accepted bytes reproduces the publication ID. The
+`detectr-finding-contract` crate in `finding-contract/` implements these
+identities and the nested native event for both Detectr and Alertr.
 
-Run `detectr finding-publications RECEIPT RECEIPT_SHA BATCH` with the original match
-receipt, its accepted digest and the original batch. The output array contains one
-`detectr.finding-publication/1` finding per matched rule and occurrence, in receipt
-order. A receipt with zero matches produces an empty array.
+### Delivering findings through Alertr
 
-Run `detectr advice-publications PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA`
-to publish checked scores against those findings. Each score references the original
-candidate and finding publication. Both commands use the same v1 identity contract
-as Alertr. [Finding contract](../finding-contract/src/lib.rs)
+Run the Detectr–Alertr workflow through Pipelinr to deliver findings to the SIEM.
+
+```text
+pipelinr detectr-alertr RUNTIME.json JOB.json STATE_DIR
+```
+
+Pipelinr passes the native finding array, match receipt and raw evidence to
+Alertr. This handoff accepts records with `kind: "finding"`. Alertr verifies
+each finding against the tenant and site bound at ingest, then publishes the
+consolidated alert. Configure PostgreSQL for Lookout or Elasticsearch in
+`/etc/alertr/alerts.json`.
+
+Alertr returns an `alertr.workflow-ack/1` with the handoff ID, the digest of
+the exact findings file and the committed count. An empty batch acknowledges
+zero. Pipelinr completes the job after verifying the acknowledgment. If the
+acknowledgment is lost, retry with the same job and state directory.
+[Alertr deployment and handoff](https://github.com/f1b0-gh/alertr/blob/main/docs/first-processing.md)
+
+### Checking the ECSpect selection
+
+The [Detectr dataset declaration](../finding-contract/native_matches.ncl)
+selects the `detection/alert` event and the `response/detection_rule` profile
+from ECSpect-next. To check emitted documents, use the CLI built from the same
+ECSpect-next checkout as the catalogue. The qualification command copies the
+trusted catalogue to private scratch, adds the consumer dataset, and runs
+`check-data` on the nested events. Its output records the release and source
+fingerprints. Use a nonempty array of findings for this check. Model scores
+belong to the linked advisory publication and keep their native scale.
+
+```sh
+python3 scripts/check-finding-ecspect.py findings.json \
+  --catalogue ../ecspect-next --ecspect /path/to/ecspect
+```

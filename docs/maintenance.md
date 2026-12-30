@@ -15,6 +15,8 @@ package editing, publication or a detection backend can be reviewed in its own m
 | Module | Responsibility |
 | --- | --- |
 | `matching`, `stream`, `ioc` | Sigma matching, checkpointed finite stream tasks and IOC matching |
+| `ursus` | [Pinned Parquet scans](ursus.md) through rsigma-ursus and stateless matching |
+| `registry` | [Governed native rules](registry.md) and leased site exceptions |
 | `sql` | SQL admission, corpus selection, task preparation and retained results |
 | `assessment`, `decision`, `guidance` | Evidence assessment, guarded decisions and analyst guidance |
 | `projection`, `coverage` | Normalizr projection and explicit coverage contracts |
@@ -51,6 +53,54 @@ Detectr still validates semantic roles and occurrence columns. Selection happens
 before identity checks and correlation; the runner retains the admitted source in
 the prepared query. Publication never chooses the detection corpus.
 
+## Build inputs
+
+The worker requires private source access in every feature profile. Cargo
+resolves path dependencies while reading the manifest, including optional
+ones. Set up these paths relative to the Detectr root before invoking Cargo.
+
+| Private checkout | Input used by Detectr |
+| --- | --- |
+| `../enrichr` | Evidence contracts and bounded codec at `01aba6ea8aa2b8ddbb629652b5abe560747f2bbf` |
+| `../lo-next/lo-commons` | Enrichr's `crates/lo-parser-json` version 0.1.0, workspace based on `ac560d69c667fee9d9c0a12e1ef8eada38ffc1d0` |
+| `../lo-next/promise` | Authoring uses `vendor/serde_yaml_bw-2.5.8` with `serde-yaml-compat`, workspace based on `4d01b358fcaa5339bc260559ef823fc5abfa9749` |
+
+The LO Commons and Promise inputs are local workspaces with pending changes.
+Cargo.lock records versions for these paths. For reproducible deployments
+record the actual workspace revisions and any local changes alongside the
+worker build. The [validation profiles](#validation) capture file hashes.
+
+With Git and Python 3.11 or newer, run `python3 scripts/prepare-dependencies.py`
+once. It installs [RSigma-Antalya at 0eefa57](https://github.com/f1b0-gh/rsigma-antalya/tree/0eefa57d35a04a8565d7069f29c7472963c34155)
+under ignored `local/dependencies/`. Its upstream lock checks RSigma commit
+`59d20e22830ba2c5dc941df34c3de544c55d33b6`, patch digests and the resulting
+tree. The runner's verified source bundle supplies the matching Antalya Rust
+client 0.1.1. The installer refuses an existing destination. Other projects'
+checkouts can use different versions without changing this build.
+
+To prepare from local Git objects instead, supply both repositories with
+the pinned commits available.
+
+```sh
+python3 scripts/prepare-dependencies.py --source ../rsigma-antalya \
+  --upstream ../rsigma-antalya/local/upstream/rsigma
+```
+
+For manual Cargo commands, use Rust 1.99.1 and a fresh owned directory.
+
+```sh
+mkdir -m 700 -p /tmp/detectr
+test -O /tmp/detectr && test ! -L /tmp/detectr || exit 1
+run_dir=$(mktemp -d /tmp/detectr/build.XXXXXXXX) || exit 1
+export CARGO_TARGET_DIR="$run_dir/target" TMPDIR="$run_dir" DETECTR_TEST_ROOT="$run_dir"
+```
+
+Remove only that run directory after all of its commands finish. The
+[standalone CI job](../.github/workflows/checks.yml) checks public dependency
+preparation, the finding contract and service-free Python tooling. Full
+worker tests require the private inputs above. To test the contract alone,
+run `cargo test --locked --manifest-path finding-contract/Cargo.toml -p detectr-finding-contract`.
+
 ## Build profiles
 
 | Cargo features | Available worker and CLI |
@@ -59,7 +109,10 @@ the prepared query. Publication never chooses the detection corpus.
 | `--no-default-features --features authoring` | Core plus package building and qualification |
 | `--no-default-features --features sql` | Core plus SQL preparation and result handling |
 | `--no-default-features --features publication` | Core plus table/partition contracts and the `publication-plan` binary |
-| Default | Authoring, SQL and publication |
+| `--no-default-features --features ursus` | Core plus `match-ursus`, with a host-provided scanner at execution time |
+| `--no-default-features --features registry` | Core plus native execution of leased registry packages |
+| `--no-default-features --features sql-admission` | Core plus validation and inspection of SQL packages |
+| Default | Authoring, SQL, publication, registry and Ursus |
 
 `detectr --help` lists the compiled commands. A disabled optional command fails
 with an explicit feature diagnostic before opening its inputs. The CLI is a thin
@@ -89,7 +142,7 @@ a parent under `/tmp/detectr` for direct Cargo invocations.
 | Profile | Checks |
 | --- | --- |
 | `quick` | Native package formatting, tests, strict Clippy and Python tooling checks |
-| `features` | Tests and strict Clippy for core, authoring, SQL, publication and default builds, plus native compilation of the guard qualification guest |
+| `features` | Tests and strict Clippy for core, authoring, SQL, publication, Ursus and default builds, plus native compilation of the guard qualification guest |
 | `lo-spec` | Real verifier execution, native parity and negative qualification controls |
 | `integration` | A selected owned Iceberg campaign: `storage`, `corpus`, `roles` or `conformance`, plus Python table-contract tests |
 
@@ -102,8 +155,8 @@ python3 scripts/validate.py lo-spec --evidence local/validation/spec-01 \
   --worker /absolute/path/worker --assets /absolute/path/assets
 
 # From Detectr's root, nest the owned fixtures around the validation command.
-python3 ../antalya-rs/scripts/fixture.py \
-  python3 ../rsigma-antalya/rsigma-antalya-runner/scripts/iceberg_fixture.py \
+python3 local/dependencies/antalya-rs/scripts/fixture.py \
+  python3 local/dependencies/rsigma-antalya/rsigma-antalya-runner/scripts/iceberg_fixture.py \
   python3 scripts/validate.py integration --campaign storage \
     --evidence local/validation/storage-01 --data-budget-bytes 1000000000 \
     --publication-binary /absolute/path/publication-plan \
@@ -124,7 +177,7 @@ export DETECTR_ICEBERG_CLASSPATH="$(cat "$work/iceberg-classpath")"
  The nested fixture drivers supply
 `ANTALYA_TEST_CONTAINER`, `ANTALYA_TEST_URL`, `ANTALYA_TEST_TOKEN` and
 `RSIGMA_ICEBERG_CATALOG_URL`; do not point this campaign at shared production
-services. See the runner fixture instructions (`../../rsigma-antalya/rsigma-antalya-runner/README.md`)
+services. See the [runner fixture instructions](https://github.com/f1b0-gh/rsigma-antalya/blob/0eefa57d35a04a8565d7069f29c7472963c34155/docs/runner.md)
 for the current fixture prerequisites. The test binary must be
 built for the selected campaign (`sql_corpus_live`, `sql_roles_live` or `conformance_live` for the other
 campaigns). The fixture driver owns service cleanup. The configurable 1 GB default is a
@@ -152,12 +205,7 @@ the owned run for diagnosis. The separate `--data-budget-bytes` defaults to
 1,000,000,000 bytes and is enforced by the selected fixture campaign. These budgets
 do not limit Docker images, provisioned tools or transient compiler allocations.
 
-## Separate agentic qualification
-
-The native feature matrix does not install or execute Wasmtime, Kumo or a GPU.
-Alertr maintains the WASI 0.3 triage guest and its sandbox checks. [Triage qualification](https://github.com/f1b0-gh/alertr/blob/main/docs/triage.md#build-and-qualification)
-Run the [Kumo adapter tests](../adapters/kumo/README.md) without model dependencies;
-real CPU/GPU inference requires its own accepted deployment and assets.
+## Guard qualification
 
 The lo-spec guard component verifies evidence/decision logic without Sigma
 matching. Full matching, streaming and IOC scenario profiles run natively; see

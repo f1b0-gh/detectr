@@ -103,8 +103,10 @@ the limits and deployment assumptions in [guarded decisions](decisions.md).
 resolve the two levels from the supplied full retained snapshots. They preserve
 source pins and per-obligation request and
 record citations for both the process proof and binary approval. No external
-acquisition occurs inside these calls. Draft or expired review stops before
-resolution; contradictory obligations stop further acquisition requests.
+acquisition occurs inside these calls. Draft or expired diagnostic review
+stops before resolution. Contradictory obligations stop further acquisition requests.
+An established [escalation-only policy](decisions.md#policy-and-evidence)
+continues to escalate after expiry.
 
 The profile is a reviewed diagnostic exception, not a general conclusion that an
 approved tool or authorized activity is harmless. This pivot adds no operational

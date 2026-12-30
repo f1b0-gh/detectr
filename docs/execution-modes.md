@@ -16,6 +16,7 @@ qualification and execution identities.
 | Deployment need | Execution choice |
 | --- | --- |
 | Local autonomy near WEC/syslog or an endpoint | Streaming ordered batches and accepted checkpoints |
+| Stateless matching on a single Parquet file | [Ursus snapshot scan](ursus.md) followed by native matching |
 | Central correlation or historical analysis | SQL on a pinned source snapshot and explicit window |
 | Both needs | Independent local streaming and central SQL tasks |
 | Compare one detection across adapters | Host-controlled primary and shadow tasks with separate expected results |
@@ -25,6 +26,7 @@ The package version selects the supported operation within its engine:
 | Package | Mode | Entry point |
 | --- | --- | --- |
 | `detectr.package/1` | `streaming` | `evaluate` or `detectr match` for stateless matching |
+| `detectr.package/1` | `streaming` | `ursus::match_snapshot` or `detectr match-ursus` with the `ursus` feature |
 | `detectr.package/2` | `streaming` | `run_stream` or `detectr stream` for checkpointed steps |
 | `detectr.package/1` or `/2` | `sql` | SQL preparation; version 2 also admits correlations |
 

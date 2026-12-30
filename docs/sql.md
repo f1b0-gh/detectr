@@ -349,7 +349,7 @@ Run the real server qualification with the maintained disposable fixture, after
 setting `CARGO_TARGET_DIR` to an owned run directory under `/tmp/detectr/`:
 
 ```sh
-python3 ../antalya-rs/scripts/fixture.py \
+python3 local/dependencies/antalya-rs/scripts/fixture.py \
   cargo test --locked --test sql_live -- --ignored --nocapture
 ```
 
