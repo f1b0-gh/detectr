@@ -9,8 +9,8 @@ decision records what a policy permits the caller to conclude from the evidence.
 1. The host supplies the [package](examples/sigma-package.json) and a
    [batch](examples/sigma-batch.json) for tenant `acme`. The same event can
    arrive in a [Parquet snapshot](examples/ursus-source.json). In that case
-   [the Ursus adapter](src/ursus.rs) asks `rsigma-ursus-native` for rows up to
-   the evaluation cutoff and constructs a batch.
+   [the Ursus adapter](src/ursus.rs) asks `rsigma-ursus-native` for rows in
+   the requested time range and constructs a batch.
 2. [Package admission](src/matching.rs) checks the mode, rule identities and
    evidence selectors. RSigma matches `cmd /c whoami` on a Windows process
    creation event. The receipt pairs rule `whoami` with occurrence `event-1`

@@ -63,6 +63,7 @@ struct Source {
     logsource: LogSource,
     package_sha256: String,
     parquet_sha256: String,
+    start_at: Option<u64>,
     evaluated_at: u64,
     #[serde(default)]
     limits: TaskLimits,
@@ -110,6 +111,9 @@ pub fn match_snapshot(
     verify(source_bytes, accepted_sha256)?;
     let source: Source = decode(source_bytes)?;
     if source.format != "detectr.ursus-source/1"
+        || source
+            .start_at
+            .is_some_and(|start| start > source.evaluated_at)
         || source.package_sha256 != package.pin()
         || !crate::contracts::is_sha256(&source.parquet_sha256)
         || !valid_text(&source.tenant)
@@ -134,14 +138,18 @@ pub fn match_snapshot(
         return Err(Error::Contract(Violation::Source));
     }
     verify_parquet(&file, &source.parquet_sha256)?;
-    let request = encode(&json!({
+    let mut request = json!({
         "files": [path], "source": {"kind":"json", "column":"payload"},
         "clock":"ts_ns", "as_of":source.evaluated_at, "coalesce":false,
         "max_events":source.limits.max_events(), "max_bytes":limits::ARTIFACT_BYTES - 1
-    }))?;
+    });
+    // Omit the new field for existing descriptors and cutoff-only runners.
+    if let Some(start) = source.start_at {
+        request["start_at"] = json!(start);
+    }
     let (status, output, _) = crate::process::run(
         Command::new(executable).arg("--scan-snapshot"),
-        &request,
+        &encode(&request)?,
         limits::ARTIFACT_BYTES,
         Duration::from_secs(30),
     )
@@ -154,9 +162,12 @@ pub fn match_snapshot(
     if scan.events.len() > source.limits.max_events() {
         return Err(Error::Contract(Violation::Limit));
     }
-    if !scan
-        .events
-        .is_sorted_by(|a, b| (a.ts_ns, &a.occurrence_id) < (b.ts_ns, &b.occurrence_id))
+    if source
+        .start_at
+        .is_some_and(|start| scan.events.iter().any(|row| row.ts_ns < start))
+        || !scan
+            .events
+            .is_sorted_by(|a, b| (a.ts_ns, &a.occurrence_id) < (b.ts_ns, &b.occurrence_id))
     {
         return Err(Error::Contract(Violation::Event));
     }

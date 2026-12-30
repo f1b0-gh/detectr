@@ -1,0 +1,117 @@
+--- a/native/src/snapshot.rs
++++ b/native/src/snapshot.rs
+@@ -84,6 +84,7 @@
+     source: Source,
+     #[serde(default)]
+     clock: Clock,
++    start_at: Option<i64>,
+     as_of: Option<i64>,
+     original_column: Option<String>,
+     recorded_clock: Option<String>,
+@@ -326,7 +327,55 @@
+     }
+ }
+
++// Read only the fixed-width clock when locating a page. Otherwise a small
++// response limit forces tiny payload reads even over millions of skipped rows.
++// Use physical offsets, since timestamps need not be sorted in the file.
++fn page_offsets(
++    footer: &projected::Footer,
++    clock: &str,
++    start: i64,
++    end: Option<i64>,
++    remaining: usize,
++) -> Result<Vec<usize>> {
++    use polars::prelude::{ParquetReader, SerReader};
++    let index = footer
++        .fields
++        .iter()
++        .position(|(name, _)| name.as_str() == clock)
++        .ok_or("missing clock")?;
++    let mut selected = Vec::new();
++    const CHUNK: usize = 65536;
++    for offset in (0..footer.rows).step_by(CHUNK) {
++        let count = (footer.rows - offset).min(CHUNK);
++        let mut reader = ParquetReader::new(footer.file.try_clone()?);
++        reader.set_metadata(footer.metadata.clone());
++        let block = reader
++            .with_projection(Some(vec![index]))
++            .with_slice(Some((offset, count)))
++            .finish()?;
++        if block.height() != count {
++            return Err("incomplete clock column".into());
++        }
++        let timestamps = block.column(clock)?.i64()?;
++        for i in 0..count {
++            let time = timestamps.get(i).ok_or("null timestamp")?;
++            if time >= start && end.is_none_or(|cutoff| time <= cutoff) {
++                if selected.len() >= remaining {
++                    return Err("snapshot event limit exceeded".into());
++                }
++                selected.push(offset + i);
++            }
++        }
++    }
++    Ok(selected)
++}
++
+ fn execute(req: Request) -> Result<Response> {
++    if let (Some(start), Some(end)) = (req.start_at, req.as_of)
++        && start > end
++    {
++        return Err("invalid snapshot time range".into());
++    }
+     let max_events = req.max_events.unwrap_or(MAX_EVENTS).min(MAX_EVENTS);
+     let max_bytes = req.max_bytes.unwrap_or(MAX_BYTES).min(MAX_BYTES);
+     let mut bytes = br#"{"events":[]}"#.len();
+@@ -365,8 +414,23 @@
+         let scalar_bound = batching::row_bound(&footer, schema, &selection, &req);
+         let mut groups = footer.metadata.row_groups.iter();
+         let mut group_end = 0usize;
++        let offsets = match (req.start_at, &req.row_selection) {
++            (Some(start), None) => Some(page_offsets(
++                &footer,
++                clock,
++                start,
++                req.as_of,
++                max_events - physical_rows,
++            )?),
++            _ => None,
++        };
++        let mut page = offsets.as_deref();
+         let mut offset = 0usize;
+         loop {
++            if let Some(rows) = page {
++                let Some(&next) = rows.first() else { break };
++                offset = next;
++            }
+             // Bound eager normalization work across projected columns. At least
+             // one row is read so duplicate overlap can still be resolved.
+             let cell_limit = max_bytes.min(MAX_PAYLOAD);
+@@ -390,7 +454,26 @@
+                 }
+                 count = count.min(u32::try_from(group_end - offset).unwrap_or(u32::MAX));
+             }
++            if let Some(rows) = page {
++                // Read a contiguous run without crossing an excluded row.
++                let run = rows
++                    .iter()
++                    .take(count as usize)
++                    .enumerate()
++                    .take_while(|(i, row)| **row == offset + *i)
++                    .count();
++                count = u32::try_from(run)?;
++                page = Some(&rows[run..]);
++            }
+             let mut input = source.block(offset, count as usize)?;
++            if let Some(start) = req.start_at {
++                let time = col(clock);
++                input = input.filter(
++                    time.clone()
++                        .is_null()
++                        .or(time.gt_eq(polars::prelude::lit(start))),
++                );
++            }
+             if let Some(cutoff) = req.as_of {
+                 let time = col(clock);
+                 input = input.filter(

@@ -99,6 +99,27 @@ fn real_snapshot_preserves_cutoff_order_and_zero_matches() -> Result {
 }
 
 #[test]
+#[ignore = "requires RSIGMA_URSUS_NATIVE with start_at support"]
+fn real_snapshot_applies_both_bounds_before_the_row_limit() -> Result {
+    let runner = PathBuf::from(std::env::var("RSIGMA_URSUS_NATIVE")?);
+    let package = Package::admit(PACKAGE)?;
+    let mut source: Value = decode(SOURCE)?;
+    source["limits"] = json!({"max_events":1,"max_matches":1});
+    let mut start = 90_000_000_000_u64;
+    for (second, expected) in [(90, "event-1"), (95, "event-2"), (101, "event-3")] {
+        let end = second * 1_000_000_000_u64;
+        source["start_at"] = json!(start);
+        source["evaluated_at"] = json!(end);
+        let bytes = encode(&source)?;
+        let page = match_snapshot(&package, &bytes, &digest(&bytes), Path::new(FILE), &runner)?;
+        assert_eq!(page.receipt.processed, 1);
+        assert_eq!(page.batch.events[0].id, expected);
+        start = end + 1;
+    }
+    Ok(())
+}
+
+#[test]
 fn large_shard_and_fractional_cutoff_preserve_exact_times_and_bounds() -> Result {
     let dir = support::OwnedDir::new()?;
     let runner = dir.join("runner");
@@ -107,11 +128,14 @@ fn large_shard_and_fractional_cutoff_preserve_exact_times_and_bounds() -> Result
     let blob = vec![1u8; detectr::limits::ARTIFACT_BYTES + 1];
     fs::write(&file, &blob)?;
     let mut source: Value = decode(SOURCE)?;
+    source["start_at"] = json!(100_000_000_001_u64);
     source["evaluated_at"] = json!(100_000_000_002_u64);
     source["parquet_sha256"] = json!(digest(&blob));
     let script = r#"#!/bin/sh
 set -eu
-grep -q '"as_of":100000000002'
+request=$(cat)
+echo "$request" | grep -q '"as_of":100000000002'
+echo "$request" | grep -q '"start_at":100000000001'
 echo '{"events":[{"occurrence_id":"z","ts_ns":100000000001,"payload":{"CommandLine":"whoami"}},{"occurrence_id":"a","ts_ns":100000000002,"payload":{}}]}'
 "#;
     fs::write(&runner, script)?;
@@ -123,6 +147,21 @@ echo '{"events":[{"occurrence_id":"z","ts_ns":100000000001,"payload":{"CommandLi
     assert_eq!(result.batch.events[1].at, result.batch.evaluated_at);
     assert_eq!(result.receipt.matches[0].event_id, "z");
     assert_eq!(result.receipt.batch_sha256, digest(&encode(&result.batch)?));
+    let mut reversed = source.clone();
+    reversed["start_at"] = json!(100_000_000_003_u64);
+    let bad = encode(&reversed)?;
+    assert!(matches!(
+        match_snapshot(&package, &bad, &digest(&bad), &file, &runner),
+        Err(detectr::Error::Contract(detectr::Violation::Source))
+    ));
+    fs::write(
+        &runner,
+        script.replace("100000000001,\"payload", "100000000000,\"payload"),
+    )?;
+    assert!(matches!(
+        run(),
+        Err(detectr::Error::Contract(detectr::Violation::Event))
+    ));
     fs::write(
         &runner,
         script.replace("100000000002,\"payload", "100000000003,\"payload"),
