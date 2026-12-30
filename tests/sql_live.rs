@@ -86,7 +86,7 @@ async fn execute(
 }
 
 #[test]
-#[ignore = "run with local/dependencies/antalya-rs/scripts/fixture.py in an owned fixture"]
+#[ignore = "run with scripts/antalya-fixture.py in an owned fixture"]
 fn real_sql_results_are_completion_bound_and_scope_checked() -> TestResult {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -113,7 +113,7 @@ async fn qualify() -> TestResult {
             )?,
         )?;
     }
-    let endpoint = Endpoint::parse(&std::env::var("ANTALYA_TEST_URL")?)?;
+    let endpoint = Endpoint::parse_insecure_http(&std::env::var("ANTALYA_TEST_URL")?)?;
     let token = std::env::var("ANTALYA_TEST_TOKEN")?;
     // All DDL is confined to the disposable fixture container.
     admin(
@@ -244,7 +244,7 @@ async fn qualify() -> TestResult {
         old_occurrence
     );
     let foreign = RecoveryReceipt::restore(
-        Endpoint::parse("http://127.0.0.1:9")?,
+        Endpoint::parse_insecure_http("http://127.0.0.1:9")?,
         retained.query_id().into(),
         retained.marker().into(),
         retained.principal().into(),
@@ -916,7 +916,7 @@ async fn qualify_evidence_bundle_bound(
 }
 
 #[test]
-#[ignore = "run with local/dependencies/antalya-rs/scripts/fixture.py in an owned fixture"]
+#[ignore = "run with scripts/antalya-fixture.py in an owned fixture"]
 fn one_nanosecond_windows_bind_exact_events_to_enrichr_requests() -> TestResult {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -936,7 +936,7 @@ async fn qualify_nanoseconds() -> TestResult {
         &container,
         "SELECT toString(uuid) FROM system.tables WHERE database='detectr_precision' AND name='events'",
     )?;
-    let endpoint = Endpoint::parse(&std::env::var("ANTALYA_TEST_URL")?)?;
+    let endpoint = Endpoint::parse_insecure_http(&std::env::var("ANTALYA_TEST_URL")?)?;
     let config = Config::new(
         endpoint.clone(),
         Credentials::bearer(&std::env::var("ANTALYA_TEST_TOKEN")?)?,

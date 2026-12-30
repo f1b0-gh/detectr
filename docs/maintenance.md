@@ -74,9 +74,13 @@ With Git and Python 3.11 or newer, run `python3 scripts/prepare-dependencies.py`
 once. It installs [RSigma-Antalya at 0eefa57](https://github.com/f1b0-gh/rsigma-antalya/tree/0eefa57d35a04a8565d7069f29c7472963c34155)
 under ignored `local/dependencies/`. Its upstream lock checks RSigma commit
 `59d20e22830ba2c5dc941df34c3de544c55d33b6`, patch digests and the resulting
-tree. The runner's verified source bundle supplies the matching Antalya Rust
-client 0.1.1. The installer refuses an existing destination. Other projects'
-checkouts can use different versions without changing this build.
+tree. The installer applies a [compatibility patch](../scripts/rsigma-antalya-0.3.patch)
+to the prepared runner. It replaces the sibling client path with Detectr's
+crates.io pin and uses the 0.3 limit builders with the runner's existing
+query, row and byte budgets. Both crates share [antalya-rs 0.3.0](https://crates.io/crates/antalya-rs/0.3.0)
+and the checksum in Cargo.lock. The installer leaves existing destinations
+untouched. If you previously prepared a bundled client, move that installation
+aside before running the installer again.
 
 To prepare from local Git objects instead, supply both repositories with
 the pinned commits available.
@@ -155,7 +159,7 @@ python3 scripts/validate.py lo-spec --evidence local/validation/spec-01 \
   --worker /absolute/path/worker --assets /absolute/path/assets
 
 # From Detectr's root, nest the owned fixtures around the validation command.
-python3 local/dependencies/antalya-rs/scripts/fixture.py \
+python3 scripts/antalya-fixture.py \
   python3 local/dependencies/rsigma-antalya/rsigma-antalya-runner/scripts/iceberg_fixture.py \
   python3 scripts/validate.py integration --campaign storage \
     --evidence local/validation/storage-01 --data-budget-bytes 1000000000 \

@@ -38,7 +38,7 @@ fn executable_tasks_keep_the_prepared_parameters_and_authority_binding() -> Resu
     }
     let query_id = task.query().query_id().to_owned();
     let (approved, binding) = task.authorize(
-        antalya_rs::Endpoint::parse("http://localhost:8123")?,
+        antalya_rs::Endpoint::parse("https://localhost:8443")?,
         antalya_rs::AuthorizationContext {
             receipt_id: "grant-1".into(),
             expected_principal: "reader".into(),
@@ -62,7 +62,7 @@ fn executable_tasks_keep_the_prepared_parameters_and_authority_binding() -> Resu
     assert!(
         denied
             .authorize(
-                antalya_rs::Endpoint::parse("http://localhost:8123")?,
+                antalya_rs::Endpoint::parse("https://localhost:8443")?,
                 antalya_rs::AuthorizationContext {
                     receipt_id: "grant-1".into(),
                     expected_principal: "reader".into()

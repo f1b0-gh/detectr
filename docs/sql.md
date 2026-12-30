@@ -107,9 +107,12 @@ decoder accepts at most 4,096 returned rows, defaults to at most 256 matches and
 serialized output to 2 MiB. Configure runner wire, batch, row and retained
 memory limits before dispatch as well; an output limit does not undo memory the
 host already admitted upstream. Grants and source authority are supplied by the
-host, not proven by digests or authorization labels. This checkout disables the
-runner's default TLS feature; qualified local HTTP execution does not establish
-HTTPS deployment support.
+host, not proven by digests or authorization labels. The
+[0.3.0 client](https://docs.rs/antalya-rs/0.3.0/antalya_rs/struct.Endpoint.html)
+requires HTTPS for `Endpoint::parse`. Detectr builds the runner with default
+features disabled. Hosts using the client's built-in HTTPS transport must
+enable its `tls` feature. Only isolated HTTP tests opt into
+`Endpoint::parse_insecure_http`.
 
 The host can raise the match and retained-event budgets with the
 [per-task limits](execution-modes.md#per-task-event-and-result-budgets) contract.
@@ -345,11 +348,13 @@ and inputs retain microsecond semantics. This preserves membership
 in Enrichr's half-open applicability intervals. Pre-epoch SQL matches remain valid
 SQL observations but are refused by this unsigned-time assessment bridge.
 
-Run the real server qualification with the maintained disposable fixture, after
-setting `CARGO_TARGET_DIR` to an owned run directory under `/tmp/detectr/`:
+After building the SQL worker, run the disposable server fixture with
+`CARGO_TARGET_DIR` set to an owned run directory under `/tmp/detectr/`.
+The launcher uses locked, offline Cargo metadata to locate the fixture
+shipped in the same crates.io client that Detectr uses.
 
 ```sh
-python3 local/dependencies/antalya-rs/scripts/fixture.py \
+python3 scripts/antalya-fixture.py \
   cargo test --locked -p detectr --test sql_live -- --ignored --nocapture
 ```
 

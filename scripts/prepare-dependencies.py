@@ -1,14 +1,34 @@
-"""Install the public, pinned RSigma tree and its matching Antalya client."""
+"""Prepare the pinned public RSigma tree for the crates.io Antalya client."""
 
 import argparse
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "https://github.com/f1b0-gh/rsigma-antalya.git"
 REVISION = "0eefa57d35a04a8565d7069f29c7472963c34155"
+
+
+def check_registry_client(integration):
+    # The runner and Detectr exchange typed client requests and receipts.
+    # Check that they share a crates.io pin even in CI without the private inputs.
+    def client(package):
+        with (package / "Cargo.toml").open("rb") as manifest:
+            return tomllib.load(manifest)["dependencies"]["antalya-rs"]
+
+    direct = client(ROOT)
+    runner = client(integration / "rsigma-antalya-runner")
+    if direct != {**runner, "optional": True} or set(runner) != {
+        "version",
+        "features",
+        "default-features",
+    }:
+        raise ValueError(
+            "the runner must use Detectr's crates.io antalya-rs dependency"
+        )
 
 
 def prepare(source, upstream):
@@ -22,7 +42,7 @@ def prepare(source, upstream):
             f"preserving existing {target}, use a fresh checkout to prepare again"
         )
 
-    # Stage beside the final path. A failed fetch, patch or bundle check never
+    # Stage beside the final path. A failed fetch or patch never
     # exposes a half-prepared set of path dependencies to Cargo.
     with tempfile.TemporaryDirectory(dir=local, prefix=".prepare-") as directory:
         stage = Path(directory)
@@ -39,22 +59,8 @@ def prepare(source, upstream):
             command.extend(["--source", upstream])
         subprocess.run(command, check=True)
 
-        runner = integration / "rsigma-antalya-runner"
-        bundle = stage / "bundle"
-        subprocess.run(
-            [
-                sys.executable,
-                runner / "scripts/source_bundle.py",
-                "restore",
-                "--release",
-                runner / "dependencies",
-                "--destination",
-                bundle,
-            ],
-            check=True,
-        )
-        (bundle / "antalya-rs").rename(stage / "antalya-rs")
-        bundle.rmdir()
+        git("apply", "--whitespace=error", ROOT / "scripts/rsigma-antalya-0.3.patch")
+        check_registry_client(integration)
         if target.exists() or target.is_symlink():
             raise FileExistsError(target)
         stage.rename(target)

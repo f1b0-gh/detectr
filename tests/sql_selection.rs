@@ -41,7 +41,7 @@ fn source_selection_precedes_identity_guard_and_is_bound() -> Result<(), Error> 
             .ok_or(Error::Contract(detectr::Violation::Source))?;
         assert!(predicate < grouping);
         let (_, binding) = task.authorize(
-            antalya_rs::Endpoint::parse("http://localhost:8123")?,
+            antalya_rs::Endpoint::parse("https://localhost:8443")?,
             antalya_rs::AuthorizationContext {
                 receipt_id: "fixture".into(),
                 expected_principal: "fixture".into(),
@@ -169,7 +169,7 @@ fn selected_receipt_binds_the_manifest_that_can_actually_be_retained() -> Result
         .ok_or(Error::Contract(detectr::Violation::Source))?
         .clone();
     let (_, binding) = task.authorize(
-        antalya_rs::Endpoint::parse("http://localhost:8123")?,
+        antalya_rs::Endpoint::parse("https://localhost:8443")?,
         antalya_rs::AuthorizationContext {
             receipt_id: "fixture".into(),
             expected_principal: "fixture".into(),

@@ -55,7 +55,7 @@ async fn qualify() -> Result {
     {
         return Err(Error::Fixture.into());
     }
-    let endpoint = Endpoint::parse(&std::env::var("ANTALYA_TEST_URL")?)?;
+    let endpoint = Endpoint::parse_insecure_http(&std::env::var("ANTALYA_TEST_URL")?)?;
     let selection: CorpusSelection = serde_json::from_value(meta["selection"].clone())?;
     let plan = ProjectionPlan::admit(include_bytes!("fixtures/normalizr-v3/projection.json"))?;
     let mut targets = Vec::new();

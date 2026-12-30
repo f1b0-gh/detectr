@@ -1,0 +1,48 @@
+diff --git a/rsigma-antalya-runner/Cargo.toml b/rsigma-antalya-runner/Cargo.toml
+index 90db821..ca2cc38 100644
+--- a/rsigma-antalya-runner/Cargo.toml
++++ b/rsigma-antalya-runner/Cargo.toml
+@@ -26,5 +26,5 @@ rsigma-data = { path = "../rsigma-data" }
+ rsigma-convert = { path = "../local/upstream/rsigma/crates/rsigma-convert" }
+ rsigma-parser = { path = "../local/upstream/rsigma/crates/rsigma-parser" }
+-antalya-rs = { version = "=0.1.1", path = "../../antalya-rs", default-features = false, features = ["arrow"] }
++antalya-rs = { version = "=0.3.0", default-features = false, features = ["arrow"] }
+ thiserror = "2"
+ uuid = { version = "1", features = ["v4", "serde"] }
+diff --git a/rsigma-antalya-runner/src/execution.rs b/rsigma-antalya-runner/src/execution.rs
+index e62e4d5..da674b6 100644
+--- a/rsigma-antalya-runner/src/execution.rs
++++ b/rsigma-antalya-runner/src/execution.rs
+@@ -743,17 +743,19 @@ impl Runner {
+         let total = u64::try_from(limits.max_attempt_bytes).map_err(|_| RunError::InvalidLimits)?;
+         let config = config
+-            .resources(ResourceLimits {
+-                max_active_queries: limits.max_attempts,
+-                max_queued_queries: 0,
+-                max_control_queries: 1,
+-                max_export_tasks: 1,
+-                max_retained_bytes: retained,
+-            })
+-            .execution_limits(ExecutionLimits {
+-                max_rows: limits.max_rows,
+-                max_batches: limits.max_batches,
+-                max_total_bytes: total,
+-                max_batch_bytes: limits.max_batch_bytes,
+-            });
++            .resources(
++                ResourceLimits::default()
++                    .max_active_queries(limits.max_attempts)
++                    .max_queued_queries(0)
++                    .max_control_queries(1)
++                    .max_export_tasks(1)
++                    .max_retained_bytes(retained),
++            )
++            .execution_limits(
++                ExecutionLimits::default()
++                    .max_rows(limits.max_rows)
++                    .max_batches(limits.max_batches)
++                    .max_total_bytes(total)
++                    .max_batch_bytes(limits.max_batch_bytes),
++            );
+         Ok(Self {
+             client: AntalyaClient::new(config)?,

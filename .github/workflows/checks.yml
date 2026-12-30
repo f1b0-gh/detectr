@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Prepare pinned RSigma and Antalya sources
+      - name: Prepare RSigma with the pinned crates.io Antalya client
         run: python3 scripts/prepare-dependencies.py
       - name: Check the finding contract and service-free tooling
         shell: bash
