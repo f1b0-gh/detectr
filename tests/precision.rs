@@ -38,7 +38,7 @@ fn task(events: Vec<Value>, watermark: u64, evaluated_at: u64) -> Result<StreamT
 }
 
 #[test]
-fn stateless_native_conversion_binds_original_input_and_refuses_rounding() -> Result<(), Error> {
+fn stateless_native_matching_retains_nanoseconds_until_evidence_requests() -> Result<(), Error> {
     let package = package(false)?;
     let mut batch: Batch = task(vec![event("e1", 10_000_000_000)], 0, 11_000_000_000)?.batch;
     let receipt = evaluate(&package, &batch)?;
@@ -49,10 +49,21 @@ fn stateless_native_conversion_binds_original_input_and_refuses_rounding() -> Re
     assert_eq!(assessment.requests[0].event_at, 10);
     assert_eq!(assessment.requests[0].evaluated_at, 11);
     batch.events[0].at += 1;
-    assert!(matches!(
-        evaluate(&package, &batch),
-        Err(Error::Time(TimeError::PrecisionLoss))
-    ));
+    batch.evaluated_at = batch.events[0].at;
+    let exact = evaluate(&package, &batch)?;
+    assert_ne!(exact.batch_sha256, receipt.batch_sha256);
+    let input = detectr::MatchAssessmentInput::prepare(&package, &batch, &exact.matches[0])?;
+    let bytes = encode(&input)?;
+    let document: Value = decode(&bytes)?;
+    assert_eq!(document["event"]["at"], 10_000_000_001_u64);
+    assert_eq!(document["evaluated_at"], 10_000_000_001_u64);
+    let restored = detectr::MatchAssessmentInput::restore(&bytes, &digest(&bytes))?;
+    let requests = restored.assess(&package, &[])?.requests;
+    assert_eq!((requests[0].event_at, requests[0].evaluated_at), (10, 10));
+    let bytes = encode(&exact)?;
+    let rows = detectr::finding_publications(&bytes, &digest(&bytes), &batch)?;
+    assert_eq!(rows[0]["observed_at"], "1970-01-01T00:00:10.000000001Z");
+    assert!(detectr::assess(&package, &batch, &receipt.matches[0], &[]).is_err());
     batch.evaluated_at = 10_000_000_000;
     assert!(matches!(
         evaluate(&package, &batch),

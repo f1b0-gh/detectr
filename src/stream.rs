@@ -70,15 +70,95 @@ struct CheckpointDocument {
     last_event: Option<(u64, String)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     degraded: Option<StreamDegradation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_eviction_at: Option<u64>,
     state: Value,
 }
 
-/// Cumulative loss on this checkpoint lineage. Offsets are zero-based.
+/// Loss affecting this step or still active at the checkpoint. Offsets are zero-based.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StreamDegradation {
     pub first_eviction_offset: u64,
     pub evicted_groups: u64,
+}
+
+impl StreamDegradation {
+    fn record(loss: &mut Option<Self>, offset: u64, count: u64) -> Result<(), Error> {
+        let loss = loss.get_or_insert(Self {
+            first_eviction_offset: offset,
+            evicted_groups: 0,
+        });
+        loss.evicted_groups = loss
+            .evicted_groups
+            .checked_add(count)
+            .ok_or(Error::Contract(Violation::Limit))?;
+        Ok(())
+    }
+}
+
+// A step can span recovery. Its receipt must still disclose any affected
+// observations even when its successor checkpoint has complete windows.
+struct History {
+    active: Option<StreamDegradation>,
+    receipt: Option<StreamDegradation>,
+    last_eviction_at: Option<u64>,
+    window: Option<u64>,
+}
+
+impl History {
+    fn resume(
+        predecessor: Option<&StreamCheckpoint>,
+        collection: &rsigma_parser::SigmaCollection,
+        config: &StreamConfig,
+    ) -> Self {
+        let previous = predecessor.map(|cp| &cp.document);
+        let active = previous.and_then(|doc| doc.degraded);
+        let window = if config.suppress_seconds == 0 && !config.reset_on_match {
+            collection
+                .correlations
+                .iter()
+                .map(|rule| rule.timespan.seconds)
+                .max()
+        } else {
+            None
+        };
+        // A v2 checkpoint lacks an eviction clock. The last processed event
+        // is a conservative upper bound, even after an idle watermark advance.
+        let last_eviction_at = previous
+            .filter(|_| active.is_some() && window.is_some())
+            .and_then(|doc| {
+                doc.last_eviction_at
+                    .or_else(|| doc.last_event.as_ref().map(|e| e.0))
+            });
+        Self {
+            active,
+            receipt: None,
+            last_eviction_at,
+            window,
+        }
+    }
+
+    fn advance(&mut self, now: u64) {
+        // RSigma retains the inclusive lower edge of a sliding window.
+        if let (Some(at), Some(span)) = (self.last_eviction_at, self.window)
+            && now.saturating_sub(at) > span
+        {
+            self.active = None;
+            self.last_eviction_at = None;
+        }
+    }
+
+    fn observe(&mut self, at: u64, offset: u64, evicted: u64) -> Result<(), Error> {
+        self.advance(at);
+        self.receipt = self.receipt.or(self.active);
+        if evicted > 0 {
+            StreamDegradation::record(&mut self.active, offset, evicted)?;
+            StreamDegradation::record(&mut self.receipt, offset, evicted)?;
+            self.last_eviction_at = self.window.map(|_| at);
+        }
+        Ok(())
+    }
 }
 
 /// Immutable state artifact. The coordinator, not this type, accepts successors.
@@ -100,13 +180,21 @@ impl StreamCheckpoint {
         let document: CheckpointDocument = decode(bytes)?;
         let pin = digest(bytes);
         if accepted_sha256.is_some_and(|expected| pin != expected)
-            || match document.degraded {
-                None => document.format != "detectr.stream-checkpoint/1",
-                Some(loss) => {
-                    document.format != "detectr.stream-checkpoint/2"
-                        || loss.first_eviction_offset >= document.next_offset
-                        || loss.evicted_groups == 0
-                }
+            || document.degraded.is_some_and(|loss| {
+                loss.first_eviction_offset >= document.next_offset || loss.evicted_groups == 0
+            })
+            || match (
+                document.format.as_str(),
+                document.degraded,
+                document.last_eviction_at,
+            ) {
+                ("detectr.stream-checkpoint/1", None, None)
+                | ("detectr.stream-checkpoint/2", Some(_), None) => false,
+                ("detectr.stream-checkpoint/3", Some(_), Some(at)) => document
+                    .last_event
+                    .as_ref()
+                    .is_none_or(|(last, _)| at > *last),
+                _ => true,
             }
             || !matches!(
                 document.state_profile.as_str(),
@@ -362,7 +450,7 @@ fn run_prepared<'a>(
         last_event = Some((event.at, event.id.clone()));
     }
     let mut matches = Vec::new();
-    let mut degraded = predecessor.and_then(|cp| cp.document.degraded);
+    let mut history = History::resume(predecessor, collection, config);
     for (index, event) in batch.events.iter().enumerate() {
         let at = i64::try_from(event.at).map_err(|_| Error::Contract(Violation::Event))?;
         engine.evict_expired(at);
@@ -389,17 +477,8 @@ fn run_prepared<'a>(
         } else {
             0
         };
-        if evicted > 0 {
-            let loss = degraded.get_or_insert(StreamDegradation {
-                // The checked to_offset above bounds every event offset.
-                first_eviction_offset: task.from_offset + index as u64,
-                evicted_groups: 0,
-            });
-            loss.evicted_groups = loss
-                .evicted_groups
-                .checked_add(evicted)
-                .ok_or(Error::Contract(Violation::Limit))?;
-        }
+        // The checked to_offset above bounds every event offset.
+        history.observe(event.at, task.from_offset + index as u64, evicted)?;
         for (emission, result) in emitted.into_iter().enumerate() {
             if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
@@ -458,14 +537,17 @@ fn run_prepared<'a>(
     }
     engine.evict_expired(i64::try_from(watermark).map_err(|_| Error::Contract(Violation::Event))?);
     let state = snapshot::freeze(collection, config, engine.export_state(), watermark)?;
+    history.advance(watermark);
+    let degraded = history.receipt.or(history.active);
     let document = CheckpointDocument {
-        format: if degraded.is_some() {
-            "detectr.stream-checkpoint/2"
-        } else {
-            "detectr.stream-checkpoint/1"
+        format: match (history.active, history.last_eviction_at) {
+            (None, _) => "detectr.stream-checkpoint/1",
+            (Some(_), None) => "detectr.stream-checkpoint/2",
+            (Some(_), Some(_)) => "detectr.stream-checkpoint/3",
         }
         .into(),
-        degraded,
+        degraded: history.active,
+        last_eviction_at: history.last_eviction_at,
         state_profile: profile.into(),
         package_sha256: package.pin().into(),
         tenant: batch.tenant.clone(),

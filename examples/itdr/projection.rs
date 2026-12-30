@@ -1,5 +1,5 @@
 //! Project one ordered, receipt-bound cloud export into a finite Sigma batch.
-use crate::{
+use detectr::{
     Batch, Error, Event, LogSource, Violation,
     contracts::{
         codec::{decode, digest, encode, verify},
@@ -99,7 +99,7 @@ pub fn project(
 ) -> Result<Batch, Error> {
     check(
         !input.is_empty()
-            && input.len() <= 2 * 1024 * 1024
+            && input.len() <= detectr::limits::ARTIFACT_BYTES
             && !input.contains(&b'\r')
             && is_sha256(receipt)
             && !endpoint.trim().is_empty()

@@ -66,9 +66,11 @@ instant as `detectr.timestamp_ns` and the identity as `object_id:ordinal` in
 `Event.id` and `detectr.occurrence_id`.
 
 Second-based detection can differ at correlation, applicability or expiry
-boundaries from nanosecond-based detection. Native matching accepts version-2
-batches only when their event times and cutoff convert exactly to seconds. Native
-version-2 streaming also requires an exact whole-second watermark. Task version 3 evaluates the original nanoseconds and accepts a fractional watermark. Source order is
+boundaries from nanosecond-based detection. Stateless matching retains the original
+nanosecond batch and cutoff. Its `detectr.match-assessment-input/2` preserves
+those instants through restore. Evidence requests and decision scopes use
+whole seconds after checking the exact cutoff. Streaming task version 2
+requires exact whole seconds for events, cutoff and watermark. Task version 3 evaluates the original nanoseconds and accepts a fractional watermark. Source order is
 preserved. Streaming checks its `(time, id)` order and watermark contract, so
 Pipelinr must choose the appropriate routing, ordering and late-event policy.
 

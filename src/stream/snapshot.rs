@@ -5,6 +5,7 @@ use enrichr::valid_text;
 use rsigma_eval::{CorrelationSnapshot, GroupKey, WindowState};
 use rsigma_parser::{CorrelationRule, CorrelationType, SigmaCollection};
 use serde_json::Value;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn restore(
@@ -86,21 +87,32 @@ impl Usage<'_> {
         self.groups.len() > config.max_groups
             || self.entries > config.max_entries
             || self.refs > config.max_entries
+            || self
+                .groups
+                .values()
+                .any(|g| g.entries.max(g.refs) > config.group_limit())
     }
 
     fn victims(mut self, config: &StreamConfig) -> Evictions {
-        let mut order: Vec<_> = self
-            .groups
-            .iter()
-            .map(|(key, group)| (group.last, *key))
-            .collect();
-        // Never use engine hash-map iteration to break timestamp ties.
-        order.sort_unstable();
         let mut victims = Evictions::new();
-        for (_, key) in order {
-            if !self.exceeds(config) {
+        // Recompute pressure after each removal. In particular, a suppression-only
+        // group cannot help an overfull reference buffer.
+        while self.exceeds(config) {
+            let entries_full = self.entries > config.max_entries;
+            let refs_full = self.refs > config.max_entries;
+            let Some((&key, _)) = self.groups.iter().min_by_key(|(key, group)| {
+                let over_cap = group.entries.max(group.refs) > config.group_limit();
+                let relief = (if entries_full { group.entries } else { 0 }).max(if refs_full {
+                    group.refs
+                } else {
+                    0
+                });
+                // Remove offenders first, then the largest contributor to the
+                // exhausted budget. Group-count pressure alone uses activity.
+                (Reverse(over_cap), Reverse(relief), group.last, **key)
+            }) else {
                 break;
-            }
+            };
             if let Some(group) = self.groups.remove(&key) {
                 self.entries -= group.entries;
                 self.refs -= group.refs;

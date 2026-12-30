@@ -33,18 +33,6 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
         ))?)?)?;
         return Ok(());
     }
-    if let [command, tenant, endpoint, receipt, pin, path] = args
-        && command == "itdr-batch"
-    {
-        write_stdout(&detectr::itdr::project(
-            &read(Path::new(path))?,
-            pin,
-            tenant,
-            endpoint,
-            receipt,
-        )?)?;
-        return Ok(());
-    }
     if let [command, receipt, pin, batch] = args
         && command == "finding-publications"
     {
@@ -241,7 +229,6 @@ pub(super) fn help() -> String {
         "       detectr advice-prepare --config CONFIG CONFIG_SHA [PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA [V1_ESTIMATORS]]",
         "       detectr advice-prepare PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA ESTIMATORS",
         "       detectr advice-wire PROFILE PROFILE_SHA REQUEST REQUEST_SHA",
-        "       detectr itdr-batch TENANT ENDPOINT RECEIPT_SHA INPUT_SHA INPUT",
         "       detectr finding-publications RECEIPT RECEIPT_SHA BATCH",
         "       detectr advice-publications PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA",
         "       detectr advice-check PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA",

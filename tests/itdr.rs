@@ -1,4 +1,7 @@
-use detectr::{Error, Package, contracts::codec::digest, evaluate, itdr::project};
+#[path = "../examples/itdr/projection.rs"]
+mod projection;
+use detectr::{Error, Package, contracts::codec::digest, evaluate};
+use projection::project;
 use serde_json::{Value, json};
 
 fn row(id: &str, actor: &str, outcome: &str, boundary: &str) -> Value {

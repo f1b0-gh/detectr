@@ -787,7 +787,8 @@ fn the_257th_group_requires_explicit_degradation_and_keeps_recent_history() -> R
     );
     let v: Value = decode(&encode(&limited)?)?;
     assert_eq!(v["receipt"]["format"], "detectr.stream-receipt/3");
-    assert_eq!(v["checkpoint"]["format"], "detectr.stream-checkpoint/2");
+    assert_eq!(v["checkpoint"]["format"], "detectr.stream-checkpoint/3");
+    assert_eq!(v["checkpoint"]["last_eviction_at"], 11);
     assert_eq!(
         v["receipt"]["degraded"],
         json!({"first_eviction_offset":256,"evicted_groups":1})
@@ -818,8 +819,10 @@ fn the_257th_group_requires_explicit_degradation_and_keeps_recent_history() -> R
     let cp = restore(&result.checkpoint)?;
     let empty = run_stream(&p, &task(vec![], 259, 40, Some(&cp))?, Some(&cp))?;
     let v: Value = decode(&encode(&empty)?)?;
-    assert_eq!(v["receipt"]["degraded"]["first_eviction_offset"], 256);
-    assert_eq!(v["checkpoint"]["degraded"], v["receipt"]["degraded"]);
+    assert_eq!(v["receipt"]["format"], "detectr.stream-receipt/1");
+    assert_eq!(v["checkpoint"]["format"], "detectr.stream-checkpoint/1");
+    assert!(v["checkpoint"].get("degraded").is_none());
+    assert!(v["receipt"].get("degraded").is_none());
     Ok(())
 }
 
@@ -919,5 +922,252 @@ fn eviction_handles_entry_pressure_without_truncating_the_emitted_match() -> Res
         decode::<Value>(&encode(&next.receipt)?)?["degraded"],
         v["receipt"]["degraded"]
     );
+    Ok(())
+}
+
+#[test]
+fn entry_pressure_preserves_quiet_groups_and_enforces_the_local_cap() -> Result<(), Error> {
+    for limits in [
+        json!({"max_entries":3, "on_capacity":"evict_oldest"}),
+        json!({"max_entries":8, "max_entries_per_group":2, "on_capacity":"evict_oldest"}),
+    ] {
+        let mut doc = package_doc();
+        doc["stream"] = limits;
+        let p = package(&doc)?;
+        let first = run_stream(
+            &p,
+            &task(
+                vec![
+                    event("a", 1, "quiet"),
+                    event("b", 2, "busy"),
+                    event("c", 3, "busy"),
+                    event("d", 4, "busy"),
+                ],
+                0,
+                4,
+                None,
+            )?,
+            None,
+        )?;
+        let loss = first
+            .receipt
+            .degraded
+            .ok_or(Error::Contract(detectr::Violation::Source))?;
+        assert_eq!((loss.first_eviction_offset, loss.evicted_groups), (3, 1));
+        let cp = restore(&first.checkpoint)?;
+        let resumed = run_stream(
+            &p,
+            &task(
+                vec![event("e", 5, "quiet"), event("f", 6, "busy")],
+                4,
+                6,
+                Some(&cp),
+            )?,
+            Some(&cp),
+        )?;
+        assert_eq!(resumed.receipt.matches.len(), 1);
+        assert_eq!(resumed.receipt.matches[0].trigger_event_id, "e");
+    }
+    Ok(())
+}
+
+#[test]
+fn group_cap_is_checked_on_admission_strict_steps_and_restore() -> Result<(), Error> {
+    let mut doc = package_doc();
+    for invalid in [0, 33] {
+        doc["stream"]["max_entries_per_group"] = json!(invalid);
+        assert!(package(&doc).is_err());
+    }
+    doc["stream"]["max_entries_per_group"] = json!(1);
+    let first = task(vec![event("a", 1, "x"), event("b", 2, "x")], 0, 2, None)?;
+    let strict = package(&doc)?;
+    assert!(matches!(
+        run_stream(&strict, &first, None),
+        Err(Error::Contract(detectr::Violation::Limit))
+    ));
+    doc["stream"]["on_capacity"] = json!("evict_oldest");
+    let limited = package(&doc)?;
+    doc["stream"]["max_entries_per_group"] = json!(2);
+    let full = run_stream(&package(&doc)?, &first, None)?;
+    let mut forged: Value = decode(&encode(&full.checkpoint)?)?;
+    forged["package_sha256"] = json!(limited.pin());
+    let bytes = encode(&forged)?;
+    let cp = StreamCheckpoint::restore(&bytes, &digest(&bytes))?;
+    assert!(matches!(
+        run_stream(&limited, &task(vec![], 2, 3, Some(&cp))?, Some(&cp)),
+        Err(Error::Contract(detectr::Violation::Limit))
+    ));
+    Ok(())
+}
+
+#[test]
+fn recovery_waits_for_the_latest_eviction_and_never_cleans_a_mixed_receipt() -> Result<(), Error> {
+    let mut doc = package_doc();
+    doc["stream"] = json!({"max_groups":1,"on_capacity":"evict_oldest"});
+    let p = package(&doc)?;
+    let burst = run_stream(
+        &p,
+        &task(
+            vec![event("a", 1, "x"), event("b", 2, "y"), event("c", 5, "z")],
+            0,
+            5,
+            None,
+        )?,
+        None,
+    )?;
+    let cp = restore(&burst.checkpoint)?;
+    let crossing = run_stream(
+        &p,
+        &task(
+            vec![event("d", 15, "z"), event("e", 16, "z")],
+            3,
+            16,
+            Some(&cp),
+        )?,
+        Some(&cp),
+    )?;
+    assert!(crossing.receipt.degraded.is_some());
+    let bytes = encode(&crossing.receipt)?;
+    assert!(detectr::RetainedStreamReceipt::admit(&bytes, &digest(&bytes)).is_err());
+    let split = run_stream(
+        &p,
+        &task(vec![event("d", 15, "z")], 3, 15, Some(&cp))?,
+        Some(&cp),
+    )?;
+    assert!(split.receipt.degraded.is_some());
+    let prior = restore(&split.checkpoint)?;
+    let recovered = run_stream(
+        &p,
+        &task(vec![event("e", 16, "z")], 4, 16, Some(&prior))?,
+        Some(&prior),
+    )?;
+    assert!(recovered.receipt.degraded.is_none());
+    assert_eq!(
+        encode(&crossing.checkpoint)?,
+        encode(&recovered.checkpoint)?
+    );
+    let bytes = encode(&recovered.receipt)?;
+    let receipt = detectr::RetainedStreamReceipt::admit(&bytes, &digest(&bytes))?;
+    let retained = encode(&json!({
+        "format":"detectr.stream-events/1","tenant":"acme","stream_id":"logs-1",
+        "events":[event("d",15,"z"),event("e",16,"z")]
+    }))?;
+    let inputs = receipt.assessment_inputs(
+        &p,
+        &detectr::RetainedStreamEvents::admit(&retained, &digest(&retained))?,
+    )?;
+    assert_eq!(inputs.len(), 1);
+    let policy = encode(&json!({
+        "format":"detectr.decision-policy/1","id":"route","revision":"1","package_sha256":p.pin(),
+        "rule_id":"count","profile":"escalate_only",
+        "review":{"status":"reviewed","reviewer":"owner","reference":"review","reviewed_at":1,"valid_until":200}
+    }))?;
+    let policy = detectr::DecisionPolicy::admit(&p, &policy, &digest(&policy))?;
+    let decision = detectr::decide_stream(&p, &inputs[0], &policy, &[])?;
+    assert_eq!(
+        decision.disposition(),
+        detectr::DecisionDisposition::Escalate
+    );
+    let cp = restore(&crossing.checkpoint)?;
+    let next = run_stream(
+        &p,
+        &task(vec![event("f", 17, "z")], 5, 17, Some(&cp))?,
+        Some(&cp),
+    )?;
+    assert!(next.receipt.degraded.is_none());
+    assert_eq!(next.receipt.matches.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn suppression_or_reset_prevents_automatic_recovery() -> Result<(), Error> {
+    for (suppress, reset) in [(0, true), (3, false)] {
+        let mut doc = package_doc();
+        doc["stream"] = json!({"max_groups":1,"on_capacity":"evict_oldest","suppress_seconds":suppress,"reset_on_match":reset});
+        let p = package(&doc)?;
+        let burst = run_stream(
+            &p,
+            &task(vec![event("a", 1, "x"), event("b", 2, "y")], 0, 2, None)?,
+            None,
+        )?;
+        let cp = restore(&burst.checkpoint)?;
+        let later = run_stream(&p, &task(vec![], 2, 100, Some(&cp))?, Some(&cp))?;
+        assert!(later.receipt.degraded.is_some());
+        assert_eq!(later.receipt.degraded, burst.receipt.degraded);
+    }
+    Ok(())
+}
+
+#[test]
+fn legacy_checkpoint_recovers_conservatively_and_rejects_an_invalid_clock() -> Result<(), Error> {
+    let mut doc = package_doc();
+    doc["stream"] = json!({"max_groups":1,"on_capacity":"evict_oldest"});
+    let p = package(&doc)?;
+    let result = run_stream(
+        &p,
+        &task(
+            vec![event("a", 1, "x"), event("b", 2, "y"), event("c", 4, "y")],
+            0,
+            4,
+            None,
+        )?,
+        None,
+    )?;
+    let mut json: Value = decode(&encode(&result.checkpoint)?)?;
+    assert_eq!(json["last_eviction_at"], 2);
+    json["last_eviction_at"] = json!(5);
+    let bytes = encode(&json)?;
+    assert!(StreamCheckpoint::restore(&bytes, &digest(&bytes)).is_err());
+    json.as_object_mut()
+        .ok_or(Error::Contract(detectr::Violation::Source))?
+        .remove("last_eviction_at");
+    let bytes = encode(&json)?;
+    assert!(StreamCheckpoint::restore(&bytes, &digest(&bytes)).is_err());
+    json["format"] = json!("detectr.stream-checkpoint/2");
+    let bytes = encode(&json)?;
+    let legacy = StreamCheckpoint::restore(&bytes, &digest(&bytes))?;
+    let boundary = run_stream(&p, &task(vec![], 3, 14, Some(&legacy))?, Some(&legacy))?;
+    assert!(boundary.receipt.degraded.is_some());
+    let cp = restore(&boundary.checkpoint)?;
+    let recovered = run_stream(&p, &task(vec![], 3, 15, Some(&cp))?, Some(&cp))?;
+    assert!(recovered.receipt.degraded.is_none());
+    Ok(())
+}
+
+#[test]
+fn reference_pressure_counts_missing_numeric_values() -> Result<(), Error> {
+    let mut doc = package_doc();
+    doc["rules"] = json!(
+        doc["rules"]
+            .as_str()
+            .ok_or(Error::Contract(detectr::Violation::Rules))?
+            .replace("type: event_count", "type: value_sum")
+            .replace("condition: {gte: 2}", "condition: {field: v, gte: 5}")
+    );
+    doc["stream"] = json!({"max_entries":3, "on_capacity":"evict_oldest"});
+    let p = package(&doc)?;
+    let mut quiet = event("a", 1, "quiet");
+    quiet["fields"]["v"] = json!(3);
+    let burst = run_stream(
+        &p,
+        &task(
+            vec![
+                quiet,
+                event("b", 2, "busy"),
+                event("c", 3, "busy"),
+                event("d", 4, "busy"),
+            ],
+            0,
+            4,
+            None,
+        )?,
+        None,
+    )?;
+    let cp = restore(&burst.checkpoint)?;
+    let mut close = event("e", 5, "quiet");
+    close["fields"]["v"] = json!(2);
+    let resumed = run_stream(&p, &task(vec![close], 4, 5, Some(&cp))?, Some(&cp))?;
+    assert_eq!(resumed.receipt.matches.len(), 1);
+    assert_eq!(resumed.receipt.matches[0].trigger_event_id, "e");
     Ok(())
 }

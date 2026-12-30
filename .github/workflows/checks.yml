@@ -24,6 +24,6 @@ jobs:
           cargo fmt --manifest-path finding-contract/Cargo.toml -p detectr-finding-contract --check
           cargo test --locked --manifest-path finding-contract/Cargo.toml -p detectr-finding-contract
           cargo clippy --locked --manifest-path finding-contract/Cargo.toml -p detectr-finding-contract --all-targets --no-deps -- -D warnings
-          for suite in qualification_support validation validation_stages conformance_report fixture_discovery build_spec_component; do
+          for suite in qualification_support validation validation_stages conformance_report fixture_discovery build_spec_component prepare_private; do
             python3 -B -m unittest discover -s scripts -p "test_${suite}.py"
           done

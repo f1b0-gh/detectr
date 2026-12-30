@@ -25,7 +25,6 @@ pub use guidance::{
     GuideReferenceMetadata,
 };
 pub mod ioc;
-pub mod itdr;
 pub mod matching;
 pub mod projection;
 #[cfg(feature = "registry")]

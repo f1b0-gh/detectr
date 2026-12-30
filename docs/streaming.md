@@ -121,7 +121,12 @@ Optional `stream` settings default to:
 
 `max_groups` accepts 1–256 and `max_entries` accepts 1–4,096. The group
 bound covers retained rule/group pairs; the entry bound applies independently
-to all window entries and all matching references. There are at most 32 detections,
+to all window entries and all matching references. `max_entries_per_group`
+takes an integer from 1 through `max_entries` and applies separately to the
+window and references of each pair. With strict refusal it defaults to
+`max_entries`. With eviction it defaults to the smaller of 1,024 and
+`max_entries`. A package that requires a larger single window can specify
+the cap explicitly before starting a partition. There are at most 32 detections,
 eight correlations and eight group fields. Each step defaults to 256 input events
 and 256 emitted matches; the host can select [per-task limits](execution-modes.md#per-task-event-and-result-budgets)
 up to 4,096 each. Windows and
@@ -139,37 +144,55 @@ free retained state. To continue with incomplete history, set the following
 in the package before starting the partition.
 
 ```json
-{"stream":{"on_capacity":"evict_oldest"}}
+{"stream":{"on_capacity":"evict_oldest","max_entries_per_group":512}}
 ```
 
 After each event that can grow state, Detectr removes whole rule/group pairs
-until all three counts fit. It selects the oldest latest activity among
-windows, references and alerts, breaking ties by rule ID and then group key.
-It removes the aggregate, contributions, matching references and suppression
-state together. Matches already emitted by the triggering event remain in
-the receipt. Later steps may miss a correlation or repeat an alert.
+until every bound holds. It chooses victims in this order.
 
-The first eviction changes the checkpoint format to `detectr.stream-checkpoint/2`.
-The receipt format distinguishes the clock and completeness of the retained history.
+1. Remove any pair above its own entry or reference cap.
+2. If a global entry or reference budget is exceeded, remove the largest
+   contributor to that budget. If both are exceeded, compare each pair's
+   larger count. Recheck pressure after each removal.
+3. When only the group count is exceeded, remove the least recently active
+   pair. Many distinct new keys can still displace quiet groups. Partition
+   by a trusted source boundary when different sources need isolation.
 
-| Task | Receipt with complete history | Receipt after eviction |
+Ties use the oldest latest activity among windows, references and alerts,
+then rule ID and group key. Detectr removes the aggregate, contributions,
+references and suppression state together. Matches already emitted by the
+triggering event remain in the receipt. An imported checkpoint must already
+meet every bound. Replay older state that exceeds the new per-group cap.
+
+| Task | Complete receipt | Receipt affected by eviction |
 | --- | --- | --- |
 | Versions 1 and 2, seconds | `detectr.stream-receipt/1` | `detectr.stream-receipt/3` |
 | Version 3, nanoseconds | `detectr.stream-receipt/2` | `detectr.stream-receipt/4` |
 
-After eviction, the receipt and checkpoint carry the same `degraded` field.
+An affected receipt records the first zero-based offset and the number of
+groups evicted during the affected history, including repeat evictions.
 
 ```json
 {"degraded":{"first_eviction_offset":256,"evicted_groups":1}}
 ```
 
-The offset is zero-based in the partition. The count accumulates across
-steps, including repeated evictions of the same key. The marker survives
-restart and window expiry. Only rebuilding from retained input can recover
-lost history. Upgrade the host to recognize these versions before opting in.
-`RetainedStreamReceipt::admit` refuses degraded receipts for assessment.
-A zero-match result with this marker cannot establish that no correlation
-would have fired with complete history.
+`RetainedStreamReceipt::admit` refuses these receipts for assessment and
+decisions. A zero-match result during loss cannot rule out a correlation.
+
+With suppression and reset disabled, a degraded `detectr.stream-checkpoint/3`
+includes `last_eviction_at` in the checkpoint's time unit. Every eviction
+restarts the wait. The oldest instant in a window is inclusive. For example,
+after eviction at second 5 with a longest window of 10 seconds, second 15
+remains affected. The first event or idle watermark strictly past 15 restores
+complete history. The successor then uses `detectr.stream-checkpoint/1`.
+A receipt covering even one affected event stays degraded when its checkpoint
+recovers. Recovery does not revise earlier receipts or reconstruct missed alerts.
+
+An older degraded checkpoint (version 2) uses the last processed event as a
+conservative bound on the eviction time. With suppression or reset-on-match
+enabled, missing alerts can alter later behavior indefinitely. These streams
+keep version 2 checkpoints and need a rebuild from retained events to recover.
+Hosts must understand the applicable formats before opting into eviction.
 
 The worker still inspects a state snapshot after detections that can grow
 correlation state. No throughput guarantee follows from the capacity limits.

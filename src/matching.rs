@@ -493,9 +493,10 @@ pub fn evaluate(package: &Package, batch: &Batch) -> Result<Receipt, Error> {
         return Err(Error::Contract(Violation::Mode));
     }
     let batch_sha256 = digest(&batch.validated_native_bytes()?);
-    let native = batch.seconds_after_validation()?;
+    // Stateless Sigma predicates read the event fields. The original clock
+    // stays in the admitted batch and its digest, including fractional instants.
     let mut matches = Vec::new();
-    for event in &native.events {
+    for event in &batch.events {
         for rule_id in match_ids(package, event)? {
             if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));

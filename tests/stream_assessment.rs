@@ -434,3 +434,40 @@ fn nanosecond_receipt_restores_exact_contributors_and_floors_only_enrichr_reques
     assert!(bind(&p, &bytes, &projection).is_err());
     Ok(())
 }
+
+#[test]
+fn one_nanosecond_past_the_loss_window_restores_assessment() -> Result<(), Error> {
+    let mut doc = package_doc();
+    doc["stream"] = json!({"max_groups":1,"on_capacity":"evict_oldest"});
+    let p = Package::admit(&encode(&doc)?)?;
+    let mut first = event("a", 1);
+    first["fields"]["host"] = json!("old");
+    let mut initial = task(vec![first, event("b", 2)], 0, None)?;
+    initial.format = StreamTask::NANOSECOND_FORMAT.into();
+    initial.batch.format = "detectr.batch/2".into();
+    initial.batch.evaluated_at = 11;
+    let burst = run_stream(&p, &initial, None)?;
+    let mut idle = task(vec![], 2, Some(burst.checkpoint.pin()))?;
+    idle.format = initial.format.clone();
+    idle.batch.format = initial.batch.format.clone();
+    idle.watermark = 10_000_000_002;
+    idle.batch.evaluated_at = idle.watermark;
+    let boundary = run_stream(&p, &idle, Some(&burst.checkpoint))?;
+    assert!(boundary.receipt.degraded.is_some());
+    let events = vec![
+        event("c", idle.watermark + 1),
+        event("d", idle.watermark + 2),
+    ];
+    let mut next = task(events.clone(), 2, Some(boundary.checkpoint.pin()))?;
+    next.format = initial.format;
+    next.batch.format = initial.batch.format;
+    next.watermark = idle.watermark + 2;
+    next.batch.evaluated_at = next.watermark;
+    let recovered = run_stream(&p, &next, Some(&boundary.checkpoint))?;
+    assert_eq!(recovered.receipt.format, "detectr.stream-receipt/2");
+    let projection = json!({"format":"detectr.stream-events/2","stream_id":"network-1","tenant":"acme","events":events});
+    let inputs = bind(&p, &encode(&recovered.receipt)?, &projection)?;
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(assess_stream(&p, &inputs[0], &[])?.requests.len(), 1);
+    Ok(())
+}
