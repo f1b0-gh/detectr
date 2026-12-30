@@ -9,16 +9,17 @@ Detectr is a Rust worker that processes one bounded task at a time. [RSigma](htt
 ## Try it
 
 **The worker requires private source access.** Even the core build uses
-`../enrichr` and its LO JSON parser. Cargo also resolves the private YAML path
+Enrichr and its LO JSON parser. Cargo also resolves the private YAML path
 in the manifest when optional features are disabled. See the [checkout
 layout](docs/maintenance.md#build-inputs) before starting. The [finding
 contract](finding-contract/Cargo.toml) can be tested independently.
 
 From the Detectr root with Rust 1.99.1, Git and Python 3.11 or later, prepare
-the pinned public dependencies once per checkout. The script leaves any
-existing dependency directory untouched.
+the private inputs in `../detectr-inputs/` and public dependencies in
+`local/dependencies/`. Existing checkouts are preserved.
 
 ```sh
+python3 scripts/prepare-private.py
 python3 scripts/prepare-dependencies.py
 ```
 

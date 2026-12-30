@@ -56,19 +56,31 @@ the prepared query. Publication never chooses the detection corpus.
 ## Build inputs
 
 The worker requires private source access in every feature profile. Cargo
-resolves path dependencies while reading the manifest, including optional
-ones. Set up these paths relative to the Detectr root before invoking Cargo.
+resolves optional path dependencies when reading the manifest. Prepare the
+committed inputs with Git and Python 3.11 or newer.
 
-| Private checkout | Input used by Detectr |
-| --- | --- |
-| `../enrichr` | Evidence contracts and bounded codec at `01aba6ea8aa2b8ddbb629652b5abe560747f2bbf` |
-| `../lo-next/lo-commons` | Enrichr's `crates/lo-parser-json` version 0.1.0, workspace based on `ac560d69c667fee9d9c0a12e1ef8eada38ffc1d0` |
-| `../lo-next/promise` | Authoring uses `vendor/serde_yaml_bw-2.5.8` with `serde-yaml-compat`, workspace based on `4d01b358fcaa5339bc260559ef823fc5abfa9749` |
+```sh
+python3 scripts/prepare-private.py
+python3 scripts/prepare-private.py --check
+```
 
-The LO Commons and Promise inputs are local workspaces with pending changes.
-Cargo.lock records versions for these paths. For reproducible deployments
-record the actual workspace revisions and any local changes alongside the
-worker build. The [validation profiles](#validation) capture file hashes.
+The installer fetches these exact commits into detached checkouts under
+`../detectr-inputs/`, outside Detectr. The directory preserves the relative path
+from Enrichr to its parser. To use objects already available in sibling Git or
+Jujutsu repositories, run `python3 scripts/prepare-private.py --from-siblings`
+instead. It reads committed objects only.
+
+| Source relative to Detectr | Revision | Input |
+| --- | --- | --- |
+| `../enrichr` | `01aba6ea8aa2b8ddbb629652b5abe560747f2bbf` | Evidence contracts and bounded codec |
+| `../lo-next/lo-commons` | `ac560d69c667fee9d9c0a12e1ef8eada38ffc1d0` | Enrichr's `crates/lo-parser-json` |
+| `../lo-next/promise` | `4d01b358fcaa5339bc260559ef823fc5abfa9749` | Authoring's `vendor/serde_yaml_bw-2.5.8` with `serde-yaml-compat` |
+
+The installer verifies existing checkouts and refuses dirty or mismatched
+inputs. Move a stale installation aside to keep it before installing another
+revision. The validation profiles run this check automatically. Run
+`--check` before manual Cargo builds because Cargo.lock only records versions
+for these path dependencies.
 
 With Git and Python 3.11 or newer, run `python3 scripts/prepare-dependencies.py`
 once. It installs [RSigma-Antalya at 0eefa57](https://github.com/f1b0-gh/rsigma-antalya/tree/0eefa57d35a04a8565d7069f29c7472963c34155)

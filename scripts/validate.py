@@ -249,6 +249,7 @@ def main():
         raise KeyboardInterrupt(f'interrupted by signal {signum}')
     previous = signal.signal(signal.SIGTERM, interrupted)
     try:
+        subprocess.run([sys.executable, '-B', ROOT / 'scripts/prepare-private.py', '--check'], check=True)
         dependencies = path_dependencies(ROOT)
         inputs={name:getattr(args,name) for name in
                 ['detectr','lo_spec','worker','assets','test_binary','publication_binary']

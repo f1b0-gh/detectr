@@ -30,7 +30,7 @@ detectr-finding-contract = { version = "=0.1.0", path = "finding-contract" }
 rsigma-data = { path = "local/dependencies/rsigma-antalya/rsigma-data", optional = true }
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
 antalya-rs = { version = "=0.3.0", optional = true, default-features = false, features = ["arrow"] }
-enrichr = { path = "../enrichr" }
+enrichr = { path = "../detectr-inputs/enrichr" }
 rsigma-parser = { path = "local/dependencies/rsigma-antalya/local/upstream/rsigma/crates/rsigma-parser", default-features = false }
 rsigma-eval = { path = "local/dependencies/rsigma-antalya/local/upstream/rsigma/crates/rsigma-eval", default-features = false }
 rsigma-antalya-runner = { path = "local/dependencies/rsigma-antalya/rsigma-antalya-runner", optional = true, default-features = false }
@@ -40,7 +40,7 @@ thiserror = { version = "=2.0.21", default-features = false }
 
 # Use the same YAML value semantics as RSigma when combining Sigma documents.
 yaml_serde = { version = "=0.10.7", optional = true }
-serde_yaml_bw = { version = "=2.5.8", path = "../lo-next/promise/vendor/serde_yaml_bw-2.5.8", optional = true, default-features = false, features = ["serde-yaml-compat"] }
+serde_yaml_bw = { version = "=2.5.8", path = "../detectr-inputs/lo-next/promise/vendor/serde_yaml_bw-2.5.8", optional = true, default-features = false, features = ["serde-yaml-compat"] }
 
 [target.'cfg(unix)'.dependencies]
 # Safe nonblocking pipes and process ownership for lo-spec and Ursus.
