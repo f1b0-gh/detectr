@@ -127,9 +127,12 @@ impl DecisionPolicy {
         }
         Ok(())
     }
-    pub(super) fn current(&self, at: u64) -> bool {
+    pub(super) fn review_allows_profile(&self, at: u64) -> bool {
         let r = &self.document.review;
-        r.status == ReviewStatus::Reviewed && r.reviewed_at <= at && at < r.valid_until
+        // Expiry revokes an exception. An established escalation route stays open.
+        r.status == ReviewStatus::Reviewed
+            && r.reviewed_at <= at
+            && (self.profile() == Profile::EscalateOnly || at < r.valid_until)
     }
     pub(super) fn profile(&self) -> Profile {
         self.document.profile

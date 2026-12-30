@@ -7,8 +7,8 @@ pub use assessment::{
 };
 mod package;
 mod snapshot;
-pub use package::StreamConfig;
 pub(crate) use package::validate_profile;
+pub use package::{CapacityPolicy, StreamConfig};
 
 use crate::contracts::codec::{decode, digest, encode};
 use crate::{Batch, Error, Package, Violation};
@@ -68,7 +68,17 @@ struct CheckpointDocument {
     next_offset: u64,
     watermark: u64,
     last_event: Option<(u64, String)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    degraded: Option<StreamDegradation>,
     state: Value,
+}
+
+/// Cumulative loss on this checkpoint lineage. Offsets are zero-based.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamDegradation {
+    pub first_eviction_offset: u64,
+    pub evicted_groups: u64,
 }
 
 /// Immutable state artifact. The coordinator, not this type, accepts successors.
@@ -90,7 +100,14 @@ impl StreamCheckpoint {
         let document: CheckpointDocument = decode(bytes)?;
         let pin = digest(bytes);
         if accepted_sha256.is_some_and(|expected| pin != expected)
-            || document.format != "detectr.stream-checkpoint/1"
+            || match document.degraded {
+                None => document.format != "detectr.stream-checkpoint/1",
+                Some(loss) => {
+                    document.format != "detectr.stream-checkpoint/2"
+                        || loss.first_eviction_offset >= document.next_offset
+                        || loss.evicted_groups == 0
+                }
+            }
             || !matches!(
                 document.state_profile.as_str(),
                 PROFILE | STRICT_PROFILE | NANO_PROFILE
@@ -157,6 +174,8 @@ pub struct StreamReceipt {
     pub watermark: u64,
     pub processed: usize,
     pub matches: Vec<StreamMatch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degraded: Option<StreamDegradation>,
     #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
     pub limits: crate::TaskLimits,
 }
@@ -304,6 +323,7 @@ fn run_prepared<'a>(
     let (mut last_event, lower_bound) = if let Some(previous) = predecessor {
         let doc = &previous.document;
         if task.predecessor_sha256.as_deref() != Some(previous.pin())
+            || (doc.degraded.is_some() && config.on_capacity != CapacityPolicy::EvictOldest)
             || doc.package_sha256 != package.pin()
             || doc.state_profile != profile
             || doc.tenant != batch.tenant
@@ -342,7 +362,8 @@ fn run_prepared<'a>(
         last_event = Some((event.at, event.id.clone()));
     }
     let mut matches = Vec::new();
-    for event in &batch.events {
+    let mut degraded = predecessor.and_then(|cp| cp.document.degraded);
+    for (index, event) in batch.events.iter().enumerate() {
         let at = i64::try_from(event.at).map_err(|_| Error::Contract(Violation::Event))?;
         engine.evict_expired(at);
         let payload = Value::Object(event.fields.clone());
@@ -360,8 +381,25 @@ fn run_prepared<'a>(
             trusted_site: package.trusted_site,
             id: &event.id,
         };
+        let can_grow = !detections.is_empty() && !collection.correlations.is_empty();
         let emitted = engine.process_with_detections(&reference, detections, at);
-        snapshot::validate(collection, config, &engine.export_state(), event.at)?;
+        // Expiration alone cannot increase any of the three capacity counters.
+        let evicted = if can_grow {
+            snapshot::enforce_capacity(collection, config, engine, event.at)?
+        } else {
+            0
+        };
+        if evicted > 0 {
+            let loss = degraded.get_or_insert(StreamDegradation {
+                // The checked to_offset above bounds every event offset.
+                first_eviction_offset: task.from_offset + index as u64,
+                evicted_groups: 0,
+            });
+            loss.evicted_groups = loss
+                .evicted_groups
+                .checked_add(evicted)
+                .ok_or(Error::Contract(Violation::Limit))?;
+        }
         for (emission, result) in emitted.into_iter().enumerate() {
             if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
@@ -421,7 +459,13 @@ fn run_prepared<'a>(
     engine.evict_expired(i64::try_from(watermark).map_err(|_| Error::Contract(Violation::Event))?);
     let state = snapshot::freeze(collection, config, engine.export_state(), watermark)?;
     let document = CheckpointDocument {
-        format: "detectr.stream-checkpoint/1".into(),
+        format: if degraded.is_some() {
+            "detectr.stream-checkpoint/2"
+        } else {
+            "detectr.stream-checkpoint/1"
+        }
+        .into(),
+        degraded,
         state_profile: profile.into(),
         package_sha256: package.pin().into(),
         tenant: batch.tenant.clone(),
@@ -434,12 +478,14 @@ fn run_prepared<'a>(
     let bytes = encode(&document)?;
     let checkpoint = StreamCheckpoint::from_bytes(&bytes, None)?;
     let receipt = StreamReceipt {
-        format: if profile == NANO_PROFILE {
-            "detectr.stream-receipt/2"
-        } else {
-            "detectr.stream-receipt/1"
+        format: match (profile == NANO_PROFILE, degraded.is_some()) {
+            (false, false) => "detectr.stream-receipt/1",
+            (true, false) => "detectr.stream-receipt/2",
+            (false, true) => "detectr.stream-receipt/3",
+            (true, true) => "detectr.stream-receipt/4",
         }
         .into(),
+        degraded,
         package_sha256: package.pin().into(),
         task_sha256: digest(&task_bytes),
         evaluated_at: batch.evaluated_at,

@@ -34,7 +34,7 @@ fn iceberg_snapshot_is_part_of_the_detection_binding() -> Result<(), Error> {
             Some(&snapshot.to_string())
         );
         let (_, binding) = task.authorize(
-            antalya_rs::Endpoint::parse("http://localhost:8123")?,
+            antalya_rs::Endpoint::parse("https://localhost:8443")?,
             antalya_rs::AuthorizationContext {
                 receipt_id: "fixture".into(),
                 expected_principal: "reader".into(),

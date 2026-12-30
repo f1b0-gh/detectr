@@ -4,6 +4,7 @@ use detectr::{
     StreamCheckpoint, Violation, evaluate, match_iocs, project_events, run_stream,
 };
 mod advice;
+mod decision;
 mod sequence;
 mod stream;
 #[cfg(feature = "authoring")]
@@ -32,6 +33,18 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
         ))?)?)?;
         return Ok(());
     }
+    if let [command, tenant, endpoint, receipt, pin, path] = args
+        && command == "itdr-batch"
+    {
+        write_stdout(&detectr::itdr::project(
+            &read(Path::new(path))?,
+            pin,
+            tenant,
+            endpoint,
+            receipt,
+        )?)?;
+        return Ok(());
+    }
     if let [command, receipt, pin, batch] = args
         && command == "finding-publications"
     {
@@ -41,6 +54,9 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
             &decode(&read(Path::new(batch))?)?,
         )?;
         return write_publications(&rows);
+    }
+    if args.first().is_some_and(|command| command == "decide") {
+        return decision::run(args);
     }
     if let [command, package] = args
         && let Some(mode) = sequence::Mode::parse(command)
@@ -56,6 +72,7 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
     if let Some(command) = args.first() {
         let feature = match command.as_str() {
             "plan-sql" if !cfg!(feature = "sql") => Some("sql"),
+            "match-ursus" if !cfg!(feature = "ursus") => Some("ursus"),
             "check" | "build" | "qualify" | "qualify-runtime" | "runtime-inventory"
                 if !cfg!(feature = "authoring") =>
             {
@@ -72,6 +89,21 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
     }
     #[cfg(feature = "authoring")]
     if tooling::run(args)? {
+        return Ok(());
+    }
+    #[cfg(feature = "ursus")]
+    if args.first().is_some_and(|command| command == "match-ursus") {
+        let [_, package, source, pin, parquet, runner] = args else {
+            return Err(Error::Contract(Violation::Arguments).into());
+        };
+        let package = Package::admit(&read(Path::new(package))?)?;
+        write_stdout(&detectr::ursus::match_snapshot(
+            &package,
+            &read(Path::new(source))?,
+            pin,
+            Path::new(parquet),
+            Path::new(runner),
+        )?)?;
         return Ok(());
     }
 
@@ -209,6 +241,7 @@ pub(super) fn help() -> String {
         "       detectr advice-prepare --config CONFIG CONFIG_SHA [PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA [V1_ESTIMATORS]]",
         "       detectr advice-prepare PROFILE PROFILE_SHA PACKAGE BATCH CONTEXT CONTEXT_SHA ESTIMATORS",
         "       detectr advice-wire PROFILE PROFILE_SHA REQUEST REQUEST_SHA",
+        "       detectr itdr-batch TENANT ENDPOINT RECEIPT_SHA INPUT_SHA INPUT",
         "       detectr finding-publications RECEIPT RECEIPT_SHA BATCH",
         "       detectr advice-publications PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA",
         "       detectr advice-check PROFILE PROFILE_SHA REQUEST REQUEST_SHA RESPONSE RESPONSE_SHA",
@@ -216,6 +249,7 @@ pub(super) fn help() -> String {
         "       detectr inspect PACKAGE",
         "       detectr match PACKAGE BATCH",
         "       detectr match-sequence|stream-sequence PACKAGE < REQUESTS.jsonl",
+        "       detectr decide PACKAGE BATCH RULE_ID EVENT_ID POLICY POLICY_SHA [SNAPSHOT SNAPSHOT_SHA]...",
         "       detectr match-iocs PACKAGE SNAPSHOT BATCH",
         "       detectr stream PACKAGE TASK [CHECKPOINT ACCEPTED_SHA256] [--checkpoint-out FILE]",
         "       detectr project PLAN INPUT ACCEPTED_SHA256 EVALUATED_AT",
@@ -225,6 +259,9 @@ pub(super) fn help() -> String {
     ];
     if cfg!(feature = "sql") {
         lines.push("       detectr plan-sql PACKAGE SOURCE");
+    }
+    if cfg!(feature = "ursus") {
+        lines.push("       detectr match-ursus PACKAGE SOURCE SOURCE_SHA PARQUET RUNNER");
     }
     if cfg!(feature = "authoring") {
         lines.extend(["       detectr check SOURCE [--lo-spec EXECUTABLE]", "       detectr build SOURCE OUTPUT [--lo-spec EXECUTABLE]", "       detectr qualify BUILT ACCEPTED_BUILD_SHA256 REPORT ACCEPTED_REPORT_SHA256", "       detectr runtime-inventory SPECS", "       detectr qualify-runtime SPECS ACCEPTED_SPEC_SHA256 REPORT ACCEPTED_REPORT_SHA256"]);

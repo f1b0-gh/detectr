@@ -14,9 +14,25 @@ use std::collections::{BTreeMap, BTreeSet};
 // an admitted window/reference buffer before the adapter refuses the step.
 pub(super) const ENGINE_CAP: usize = 8193;
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CapacityPolicy {
+    #[default]
+    Refuse,
+    EvictOldest,
+}
+
+impl CapacityPolicy {
+    fn is_refuse(&self) -> bool {
+        *self == Self::Refuse
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StreamConfig {
+    #[serde(skip_serializing_if = "CapacityPolicy::is_refuse")]
+    pub on_capacity: CapacityPolicy,
     pub max_groups: usize,
     pub max_entries: usize,
     pub suppress_seconds: u64,
@@ -25,6 +41,7 @@ pub struct StreamConfig {
 impl Default for StreamConfig {
     fn default() -> Self {
         Self {
+            on_capacity: CapacityPolicy::Refuse,
             max_groups: 256,
             max_entries: 4096,
             suppress_seconds: 0,

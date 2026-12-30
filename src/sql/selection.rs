@@ -3,6 +3,9 @@ use crate::{Error, Violation, contracts::ArtifactDigest};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+
+pub(super) const VERSION: u8 = 9;
+
 #[derive(Deserialize, Serialize)]
 struct Manifest {
     version: u8,
@@ -32,11 +35,11 @@ enum Selection {
 fn reference(value: String) -> Result<ArtifactDigest, Error> {
     ArtifactDigest::try_from(value).map_err(|_| Error::Contract(Violation::Source))
 }
-fn assemble(original: &Value, version: u8, selection: Selection) -> Result<Value, Error> {
+fn assemble(original: &Value, selection: Selection) -> Result<Value, Error> {
     // Preserve unknown retained fields too: encoded-size refusal must not change.
     let mut document: Manifest =
         serde_json::from_value(original.clone()).map_err(enrichr::Error::from)?;
-    document.version = version;
+    document.version = VERSION;
     document.source.row_selection = Some(selection);
     Ok(serde_json::to_value(document).map_err(enrichr::Error::from)?)
 }
@@ -47,7 +50,6 @@ pub(super) fn single(
 ) -> Result<Value, Error> {
     assemble(
         original,
-        9,
         Selection::Single {
             reference: reference(pin)?,
             equals,
@@ -61,7 +63,6 @@ pub(super) fn multiple(
 ) -> Result<Value, Error> {
     assemble(
         original,
-        9,
         Selection::Multiple {
             reference: reference(pin)?,
             any_of: scopes,

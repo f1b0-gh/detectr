@@ -11,9 +11,6 @@ use std::{
     time::Duration,
 };
 
-#[path = "checker.rs"]
-mod checker;
-
 pub(crate) use super::artifacts::Files;
 use super::artifacts::{file, text};
 const FILE_LIMIT: usize = 2 * 1024 * 1024;
@@ -203,7 +200,20 @@ fn check_with_timeout(
     root: &Path,
     timeout: Duration,
 ) -> Result<Value, BuildError> {
-    let (status, output, errors) = checker::run(executable, root, timeout)?;
+    use crate::process::{ProcessError, run};
+    let mut command = std::process::Command::new(executable);
+    command
+        .args(["--json", "check"])
+        .arg(root)
+        .args(["--target", "wasip3"]);
+    let (status, output, errors) =
+        run(&mut command, &[], 65_536, timeout).map_err(|error| match error {
+            ProcessError::Io(source) => io(executable, source),
+            ProcessError::OutputLimit => invalid("lo-spec", "checker output exceeds 64 KiB"),
+            other => BuildError::Checker {
+                reason: other.to_string(),
+            },
+        })?;
     if !status.success() {
         return Err(BuildError::Checker {
             reason: String::from_utf8_lossy(&output).into_owned()

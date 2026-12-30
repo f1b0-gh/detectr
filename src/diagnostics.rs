@@ -121,6 +121,8 @@ fn classify(
                 ),
             },
             Error::Evidence(source) => classify(source),
+            #[cfg(feature = "ursus")]
+            Error::Ursus(_) => ("ursus.snapshot", "Ursus snapshot execution failed", None),
             Error::Time(source) => classify(source),
             #[cfg(feature = "authoring")]
             Error::Authoring(source) => classify(source),

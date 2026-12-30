@@ -209,6 +209,7 @@ def execute(args, run):
         for label, flags in [('core', ['--no-default-features']),
                              ('authoring', ['--no-default-features', '--features', 'authoring']),
                              ('sql', ['--no-default-features', '--features', 'sql']),
+                             ('ursus', ['--no-default-features', '--features', 'ursus']),
                              ('publication', ['--no-default-features', '--features', 'publication']), ('default', [])]:
             run.command(label + '-tests', cargo + ['test'] + locked + flags)
             run.command(label + '-clippy', cargo + ['clippy'] + locked + flags + ['--all-targets', '--no-deps', '--', '-D', 'warnings'])

@@ -21,6 +21,7 @@ impl RetainedStreamReceipt {
         let pin = digest(bytes);
         let nanos = receipt.format == "detectr.stream-receipt/2";
         if pin != accepted_sha256
+            || receipt.degraded.is_some()
             || (!nanos && receipt.format != "detectr.stream-receipt/1")
             || (nanos && receipt.evaluated_at > i64::MAX as u64)
             || [

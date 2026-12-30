@@ -1,0 +1,8 @@
+{
+  "format": "detectr.package/1",
+  "id": "itdr-cloud",
+  "revision": "v1",
+  "mode": "streaming",
+  "rules": "title: Observed object write after withdrawal\nid: itdr-write-after-withdrawal\nlogsource: {product: itdr, category: cloud}\ndetection:\n  selected:\n    action: object.write\n    outcome: success\n    itdr.withdrawn: 'yes'\n  condition: selected\n---\ntitle: Credential still listed after withdrawal\nid: itdr-key-after-withdrawal\nlogsource: {product: itdr, category: cloud}\ndetection:\n  selected:\n    action: credential.inventory\n    outcome: present\n    itdr.withdrawn: 'yes'\n  condition: selected\n",
+  "checks": []
+}

@@ -1,0 +1,29 @@
+name: Standalone checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  contract-and-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare RSigma with the pinned crates.io Antalya client
+        run: python3 scripts/prepare-dependencies.py
+      - name: Check the finding contract and service-free tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 -p /tmp/detectr
+          test -O /tmp/detectr && test ! -L /tmp/detectr || exit 1
+          run_dir=$(mktemp -d /tmp/detectr/ci.XXXXXXXX)
+          trap 'rm -rf -- "$run_dir"' EXIT
+          export TMPDIR="$run_dir" CARGO_TARGET_DIR="$run_dir/target" DETECTR_TEST_ROOT="$run_dir"
+          cargo fmt --manifest-path finding-contract/Cargo.toml -p detectr-finding-contract --check
+          cargo test --locked --manifest-path finding-contract/Cargo.toml -p detectr-finding-contract
+          cargo clippy --locked --manifest-path finding-contract/Cargo.toml -p detectr-finding-contract --all-targets --no-deps -- -D warnings
+          for suite in qualification_support validation validation_stages conformance_report fixture_discovery build_spec_component; do
+            python3 -B -m unittest discover -s scripts -p "test_${suite}.py"
+          done

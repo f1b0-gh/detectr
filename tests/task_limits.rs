@@ -195,7 +195,7 @@ fn sql_task_limits_are_retained_before_dispatch_without_changing_query_scope() -
     assert_eq!(task.limits(), limits);
     assert_eq!(task.query().sql(), query);
     let (_, binding) = task.authorize(
-        antalya_rs::Endpoint::parse("http://localhost:8123")?,
+        antalya_rs::Endpoint::parse("https://localhost:8443")?,
         antalya_rs::AuthorizationContext {
             receipt_id: "fixture-grant".into(),
             expected_principal: "fixture".into(),

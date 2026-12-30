@@ -14,7 +14,7 @@ impl Case {
         let case = Self {
             dir: support::OwnedDir::new()?,
         };
-        case.put("profile", &json!({"format":"detectr.model-profile/1","resource_server":"urn:gnap:rs:kumo-test","model_revision":"sdm-0.2.1-large-test","device":"cuda","model_size":"large","recipe":"process_summary_v1","target":"label","classes":["benign","suspicious"],"fields":{"image":"Image","command_line":"CommandLine","user":"User","integrity":"IntegrityLevel"}}))?;
+        case.put("profile", &json!({"format":"detectr.model-profile/1","resource_server":"urn:gnap:rs:process-advice-test","model_revision":"process-advice-test-v1","device":"cuda","model_size":"large","recipe":"process_summary_v1","target":"label","classes":["benign","suspicious"],"fields":{"image":"Image","command_line":"CommandLine","user":"User","integrity":"IntegrityLevel"}}))?;
         case.put("batch", &json!({"format":"detectr.batch/1","tenant":"acme","evaluated_at":100,"events":[{"id":"current","at":90,"logsource":{"product":"windows","category":"process_creation"},"fields":{"CommandLine":"cmd /c whoami","Image":"C:\\Windows\\cmd.exe"}}]}))?;
         case.put("context", &json!({"format":"detectr.advice-context/1","tenant":"acme","profile_sha256":case.pin("profile")?,"rows":[{"event_id":"old-a","event_at":10,"known_at":20,"label":"benign","features":features()},{"event_id":"old-b","event_at":11,"known_at":21,"label":"suspicious","features":features()}]}))?;
         Ok(case)
@@ -311,7 +311,7 @@ fn prepares_minimized_features_and_validates_named_scores() -> Result {
         String::from_utf8_lossy(&out.stderr)
     );
     let v: Value = serde_json::from_slice(&out.stdout)?;
-    assert_eq!(v["resource_server"], "urn:gnap:rs:kumo-test");
+    assert_eq!(v["resource_server"], "urn:gnap:rs:process-advice-test");
     assert_eq!(v["execution_authorized"], false);
     assert_eq!(
         v["payload"]["query"][0],

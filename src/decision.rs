@@ -268,7 +268,12 @@ pub(crate) fn apply_guard(
     };
     // Review failure is a stop condition, not permission to spend lookup/proof
     // budgets. Retain source selection even when no facts are interpreted.
-    if !policy.current(scope.evaluated_at) {
+    if !policy.review_allows_profile(scope.evaluated_at) {
+        return finish(document);
+    }
+    if policy.profile() == Profile::EscalateOnly {
+        document.disposition = DecisionDisposition::Escalate;
+        document.reason = Reason::EscalationOnly;
         return finish(document);
     }
     let mut required = Vec::new();
@@ -363,9 +368,7 @@ pub(crate) fn apply_guard(
             });
         }
     }
-    let (disposition, reason) = if policy.profile() == Profile::EscalateOnly {
-        (DecisionDisposition::Escalate, Reason::EscalationOnly)
-    } else if obligations
+    let (disposition, reason) = if obligations
         .iter()
         .any(|o| o.status == ObligationState::Contradicted)
     {

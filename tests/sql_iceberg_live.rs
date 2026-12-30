@@ -168,7 +168,7 @@ async fn qualify() -> Result {
         "database":"rsigma_ice","table":"logs.events_cold",
         "version":{"kind":"iceberg","table_uuid":initial["table-uuid"],"snapshot_id":first},"columns":columns}]},
         "window":{"from":base,"to":base+1_000_000,"history":1_000_000,"scan_from":base-1_000_000,"as_of":base+999_999}});
-    let endpoint = Endpoint::parse(&std::env::var("ANTALYA_TEST_URL")?)?;
+    let endpoint = Endpoint::parse_insecure_http(&std::env::var("ANTALYA_TEST_URL")?)?;
     let mut runner = runner(&endpoint, true)?;
     let p = package("a", false)?;
     let mut reports = Vec::new();

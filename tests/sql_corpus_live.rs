@@ -53,7 +53,7 @@ async fn qualify() -> Result {
             row["type"].as_str().ok_or(Error::Fixture)?,
         );
     }
-    let endpoint = Endpoint::parse(&std::env::var("ANTALYA_TEST_URL")?)?;
+    let endpoint = Endpoint::parse_insecure_http(&std::env::var("ANTALYA_TEST_URL")?)?;
     let mut runner = Runner::with_catalogs(
         Config::new(
             endpoint.clone(),

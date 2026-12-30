@@ -146,8 +146,8 @@ tests and the `detectr spec-observe INPUT` comparison command. The
 [complete scenario profiles](specification-profiles.md) also expose full citations,
 streaming checkpoints and IOC sequences, with independently declared expected
 results. Run those scenario profiles natively.
-This guard profile does not qualify those scenarios, SQL, live CTI/CMDB providers,
-Kumo or end-to-end delivery. Its narrower scope is recorded in every association.
+This guard profile does not qualify those scenarios, SQL, live CTI/CMDB providers
+or end-to-end delivery. Its narrower scope is recorded in every association.
 
 The guard qualification profile accepts one `evaluate` async binding and 1–128 WASIp3
 cases. Specifications are limited to 128 files, 16 MiB overall, 2 MiB per file

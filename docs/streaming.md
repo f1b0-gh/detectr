@@ -71,7 +71,7 @@ the watermark of an empty step. Exact conversion preserves the order and
 watermark comparisons. Its checkpoint identifies the strict precision profile.
 Each successor uses a predecessor from the same profile.
 
-Task versions 1 and 2 produce `detectr.stream-receipt/1` and
+With complete history, task versions 1 and 2 produce `detectr.stream-receipt/1` and
 `detectr.stream-checkpoint/1` with times in seconds. The receipt's `task_sha256`
 binds the original task, including its time unit and inputs. Supply whole-second
 event times from `UnixNanos::exact_seconds` and the original fields in a
@@ -80,7 +80,7 @@ event times from `UnixNanos::exact_seconds` and the original fields in a
 `detectr.stream-task/3` accepts the same nanosecond `detectr.batch/2` envelope
 and evaluates exact instants. It uses nanosecond ticks for RSigma's sliding
 windows, reference expiry and suppression, including restored history.
-`detectr.stream-receipt/2` carries Unix nanoseconds in `at`, event references,
+With complete history, `detectr.stream-receipt/2` carries Unix nanoseconds in `at`, event references,
 `evaluated_at` and `watermark`. Correlation `timespan_seconds` remains in seconds.
 RSigma's maximum native tick is `i64::MAX / 2`. Watermarks above
 4,611,686,018,427,387,903 ns fail before any checkpoint is produced.
@@ -116,7 +116,7 @@ reset; reset clears the matched window. Neither option requires a timer daemon.
 Optional `stream` settings default to:
 
 ```json
-{"max_groups":256,"max_entries":4096,"suppress_seconds":0,"reset_on_match":false}
+{"max_groups":256,"max_entries":4096,"suppress_seconds":0,"reset_on_match":false,"on_capacity":"refuse"}
 ```
 
 `max_groups` accepts 1–256 and `max_entries` accepts 1–4,096. The group
@@ -126,14 +126,62 @@ eight correlations and eight group fields. Each step defaults to 256 input event
 and 256 emitted matches; the host can select [per-task limits](execution-modes.md#per-task-event-and-result-budgets)
 up to 4,096 each. Windows and
 suppression are bounded to 86,400 seconds. Encoded tasks/results/checkpoints also
-use the shared 2 MiB and JSON parser limits. A breach refuses the entire step;
-the original checkpoint remains usable. State is never silently truncated.
+use the shared 2 MiB and JSON parser limits. Exceeding these limits refuses the
+step and leaves its predecessor usable. Only the group and entry limits allow
+the optional eviction policy below.
+
+## Capacity and incomplete history
+
+If a failed-login rule groups events by username, a 257th live username
+can exceed the default capacity across several batches. The default
+`on_capacity: "refuse"` returns a limit error. Smaller batches alone cannot
+free retained state. To continue with incomplete history, set the following
+in the package before starting the partition.
+
+```json
+{"stream":{"on_capacity":"evict_oldest"}}
+```
+
+After each event that can grow state, Detectr removes whole rule/group pairs
+until all three counts fit. It selects the oldest latest activity among
+windows, references and alerts, breaking ties by rule ID and then group key.
+It removes the aggregate, contributions, matching references and suppression
+state together. Matches already emitted by the triggering event remain in
+the receipt. Later steps may miss a correlation or repeat an alert.
+
+The first eviction changes the checkpoint format to `detectr.stream-checkpoint/2`.
+The receipt format distinguishes the clock and completeness of the retained history.
+
+| Task | Receipt with complete history | Receipt after eviction |
+| --- | --- | --- |
+| Versions 1 and 2, seconds | `detectr.stream-receipt/1` | `detectr.stream-receipt/3` |
+| Version 3, nanoseconds | `detectr.stream-receipt/2` | `detectr.stream-receipt/4` |
+
+After eviction, the receipt and checkpoint carry the same `degraded` field.
+
+```json
+{"degraded":{"first_eviction_offset":256,"evicted_groups":1}}
+```
+
+The offset is zero-based in the partition. The count accumulates across
+steps, including repeated evictions of the same key. The marker survives
+restart and window expiry. Only rebuilding from retained input can recover
+lost history. Upgrade the host to recognize these versions before opting in.
+`RetainedStreamReceipt::admit` refuses degraded receipts for assessment.
+A zero-match result with this marker cannot establish that no correlation
+would have fired with complete history.
+
+The worker still inspects a state snapshot after detections that can grow
+correlation state. No throughput guarantee follows from the capacity limits.
+
+## Checkpoint compatibility
 
 Aliases, chained correlations, other window modes, filters and custom engine
 attributes are refused. Version-2 checks may target detection or correlation IDs;
 assessment runs independently after matching, as described below.
-Checkpoint schema/profile and package revision
-are pinned. Rule changes require a coordinator-controlled reset, rebuild or a
+All three clock profiles use RSigma snapshot version 8. The engine binds the
+tenant, stream, package revision, event accessor and detection producer on restore.
+Rebuild version-3 snapshots from retained input before resuming on version 8. Rule changes require a coordinator-controlled reset, rebuild or a
 separately qualified migration. Upstream snapshot compatibility is not promised
 across dependency upgrades.
 

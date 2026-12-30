@@ -20,6 +20,56 @@ Detectr checks their domain meaning. A policy hash or an authored `reviewed` lab
 alone does not establish authority. A returned decision is not accepted delivery
 or incident closure. IOC alerts and checkpoint acceptance do not wait for it.
 
+## Decide one batch match
+
+The CLI runs stateless matching on the supplied batch and selects the exact
+rule and event ID. A missing match, a different policy scope or an invalid
+digest fails the command. From the repository root, try the synthetic
+[LSASS access event](../examples/decision-batch.json) without evidence.
+
+```sh
+cargo run --locked -p detectr -- decide \
+  examples/decision-package.json examples/decision-batch.json lsass e1 \
+  examples/decision-policy.json \
+  87f03aef2b9d6e3309226331850032a7660873a045d41cd6f0f93f5dc0a442c2
+```
+
+Expect `needs_evidence` and four requests. To supply evidence, append one
+file and independently accepted SHA-256 digest per source, up to eight pairs.
+
+```text
+detectr decide PACKAGE BATCH RULE_ID EVENT_ID POLICY POLICY_SHA [SNAPSHOT SNAPSHOT_SHA]...
+```
+
+Each file contains one full snapshot object. The [CLI test](../tests/decision_cli.rs)
+splits the [fixture array](../examples/decision-snapshots.json) into four files
+and checks the resulting dismissal and four obligations. The [library example](../examples/guarded_decision.rs)
+reads the array directly. Use the retained-input APIs below to assess a stream
+or SQL match without repeating detection.
+
+## Try a live Git log
+
+From a Git checkout with the [build directory configured](maintenance.md#build-inputs),
+run the following example. It requires Git with Trace2 and Python 3.11 or newer.
+
+```sh
+cargo build --locked -p detectr --no-default-features --bin detectr
+python3 -B examples/git_archive.py "$CARGO_TARGET_DIR/debug/detectr"
+```
+
+The [example](../examples/git_archive.py) runs `git archive` on the committed
+README, discards the archive and reads Git's Trace2 log. It uses the digest
+of the command record as its occurrence ID, projects the command name and
+event type, and rounds the source timestamp down to Unix seconds for a
+version-1 batch. It then invokes `detectr decide` with the
+[archive rule](../examples/git-archive-package.json) and a deliberately
+expired [example review](../examples/git-archive-policy.json).
+
+Expect `disposition` to equal `escalate`, `reason` to equal `escalation_only`
+and `requests` to be empty. Each run produces a new event ID. The example
+uses actual command telemetry and a synthetic policy. Archiving a README
+alone does not establish a security incident.
+
 ## Profiles
 
 | Profile | Required checks | Supported outcome |
@@ -33,6 +83,11 @@ It does not infer benign intent from authorization or establish production accur
 The deployment reviewer must decide whether the exception and source meanings are
 suitable for the exact pinned detection package.
 
+Diagnostic decisions apply after a match. They leave the base detection in
+correlation state. [Governed registry packages](registry.md) have a separate
+native path for observing and enforcing site exceptions before correlation.
+Ordinary package admission rejects unexpanded Sigma filters.
+
 | Role | Required support |
 | --- | --- |
 | `process_provenance` | A process-scoped `provenance` value exactly `sha256:<hash>` naming the hash requested by the same event's hash check |
@@ -43,6 +98,14 @@ suitable for the exact pinned detection package.
 The process-derived profile needs no hash in the event; it requires an explicit
 `subject_from` dependency on the process check. Both profiles apply every
 obligation to every participating event.
+
+Enrichr admits criticality values from 0 through 5. The diagnostic exception
+covers only the literal tier 3. Other valid tiers contradict that obligation
+and trigger escalation. The profiles assign no universal risk ordering to
+those numbers. They also require the selected activity field to repeat the
+envelope ID. This supports checking an approval for one known occurrence.
+A standing approval for a host, tool, operator or maintenance window cannot
+authorize dismissal under these profiles.
 
 Generic `benign` reputation, a process name or `resolved` string, an asset tier
 alone, or approval for a different activity cannot satisfy these obligations.
@@ -62,10 +125,12 @@ score threshold. The process-creation use case uses `escalate_only` instead.
  "reviewed_at":10,"valid_until":30}
 ```
 
-Times are Unix seconds. Review is current only in `[reviewed_at, valid_until)` at
-the original evaluation cutoff. Draft, future or expired review returns
-`inconclusive` / `review_required` with no lookup requests. After input admission,
-Detectr stops before resolving facts or constructing citations in that case.
+Times are Unix seconds at the original evaluation cutoff. A draft or a
+review dated after the cutoff returns `inconclusive` / `review_required`
+without lookups. A reviewed `escalate_only` policy continues to escalate at
+and after `valid_until`. A diagnostic exception is active only during
+`[reviewed_at, valid_until)`. Once it expires the result is `inconclusive`
+with `review_required`, no lookups and no permission to dismiss.
 
 Admit the policy with `DecisionPolicy::admit(&package, bytes, accepted_sha256)`.
 Admit each full Enrichr snapshot with
