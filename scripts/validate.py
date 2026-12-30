@@ -202,7 +202,7 @@ def execute(args, run):
         run.command('fmt', cargo + ['fmt', '-p', 'detectr', '--', '--check'])
         run.command('tests', cargo + ['test'] + locked)
         run.command('python', [sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_*support.py'])
-        for suite in ['test_validation.py', 'test_fixture_discovery.py', 'test_build_spec_component.py', 'test_validation_stages.py', 'test_conformance_report.py']:
+        for suite in ['test_validation.py', 'test_prepare_private.py', 'test_fixture_discovery.py', 'test_build_spec_component.py', 'test_validation_stages.py', 'test_conformance_report.py']:
             run.command(suite[:-3].replace('_','-'), [sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', suite])
         run.command('clippy', cargo + ['clippy'] + locked + ['--all-targets', '--no-deps', '--', '-D', 'warnings'])
     elif args.profile == 'features':
