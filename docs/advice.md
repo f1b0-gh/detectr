@@ -254,8 +254,10 @@ dataset is `detectr.matches`. The event's `@timestamp` equals `observed_at`.
 A floored projection supplies the original nanoseconds in
 `detectr.timestamp_ns`. Publication checks that instant against the batch's
 evaluation cutoff and the event's whole second. Without that field it uses the
-event time in the declared batch unit. The native matcher requires exact whole
-seconds for `detectr.batch/2` events and their cutoff.
+event time in the declared batch unit. Stateless matching and finding
+publication preserve exact `detectr.batch/2` times. Candidate IDs use the
+event's whole Unix second. The optional advice adapter still requires exact
+whole seconds for the events and cutoff.
 
 Prepare any later advice with `advice-prepare-receipt` using the same receipt
 bytes and pin. Retain the prepared request and service response under their

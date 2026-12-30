@@ -1,12 +1,15 @@
 //! Read a single host-authorized immutable shard through rsigma-ursus-native.
 //! The scanner owns Parquet decoding. Detectr admits the batch and runs Sigma.
-use crate::contracts::codec::{decode, encode, read, verify};
+use crate::contracts::codec::{decode, encode, verify};
 use crate::{
     Batch, Error, Event, LogSource, Mode, Package, Receipt, TaskLimits, Violation, evaluate, limits,
 };
 use enrichr::valid_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, ExitStatus};
 use std::time::Duration;
@@ -19,6 +22,37 @@ pub enum UrsusError {
     Process(#[from] crate::process::ProcessError),
     #[error("scanner failed with {0}")]
     Exit(ExitStatus),
+}
+
+/// Physical input budget, independent of the selected JSON response.
+pub const MAX_PARQUET_BYTES: u64 = 256 * 1024 * 1024;
+
+fn verify_parquet(path: &Path, expected: &str) -> Result<(), Error> {
+    let file = File::open(path).map_err(UrsusError::Path)?;
+    let metadata = file.metadata().map_err(UrsusError::Path)?;
+    if !metadata.is_file() {
+        return Err(Error::Contract(Violation::Source));
+    }
+    if metadata.len() > MAX_PARQUET_BYTES {
+        return Err(Error::Contract(Violation::Limit));
+    }
+    let mut hash = Sha256::new();
+    let mut input = file.take(MAX_PARQUET_BYTES + 1);
+    let mut chunk = [0; 32 * 1024];
+    loop {
+        let n = input.read(&mut chunk).map_err(UrsusError::Path)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&chunk[..n]);
+    }
+    if input.limit() == 0 {
+        return Err(Error::Contract(Violation::Limit));
+    }
+    if hex::encode(hash.finalize()) != expected {
+        return Err(enrichr::Error::Integrity.into());
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -77,6 +111,7 @@ pub fn match_snapshot(
     let source: Source = decode(source_bytes)?;
     if source.format != "detectr.ursus-source/1"
         || source.package_sha256 != package.pin()
+        || !crate::contracts::is_sha256(&source.parquet_sha256)
         || !valid_text(&source.tenant)
         || !valid_text(&source.logsource.product)
         || !valid_text(&source.logsource.category)
@@ -88,7 +123,7 @@ pub fn match_snapshot(
     {
         return Err(Error::Contract(Violation::Source));
     }
-    crate::contracts::UnixNanos::try_from(source.evaluated_at)?.exact_seconds()?;
+    crate::contracts::UnixNanos::try_from(source.evaluated_at)?;
     let file = parquet.canonicalize().map_err(UrsusError::Path)?;
     // Polars treats glob syntax as a file selection. Only the pinned file may be scanned.
     let path = file
@@ -98,7 +133,7 @@ pub fn match_snapshot(
     if !file.is_file() || !executable.is_absolute() {
         return Err(Error::Contract(Violation::Source));
     }
-    verify(&read(&file)?, &source.parquet_sha256)?;
+    verify_parquet(&file, &source.parquet_sha256)?;
     let request = encode(&json!({
         "files": [path], "source": {"kind":"json", "column":"payload"},
         "clock":"ts_ns", "as_of":source.evaluated_at, "coalesce":false,
@@ -114,7 +149,7 @@ pub fn match_snapshot(
     if !status.success() {
         return Err(UrsusError::Exit(status).into());
     }
-    verify(&read(&file)?, &source.parquet_sha256)?;
+    verify_parquet(&file, &source.parquet_sha256)?;
     let scan: Scan = decode(&output)?;
     if scan.events.len() > source.limits.max_events() {
         return Err(Error::Contract(Violation::Limit));

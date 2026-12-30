@@ -1,6 +1,7 @@
 //! Immutable stateless match admission; restoration requires independent custody.
 use super::{Assessment, AssessmentScope, MultiScope, ScopedEvent, assess_scoped};
 use crate::contracts::codec::{decode, digest, encode};
+use crate::matching::{BATCH_NANOS, BATCH_SECONDS};
 use crate::{Batch, Error, Event, Mode, Observation, Package, Violation};
 use enrichr::{Resolution, valid_text};
 use serde::{Deserialize, Serialize};
@@ -33,14 +34,14 @@ impl MatchAssessmentInput {
         if package.mode() != Mode::Streaming || package.stream.is_some() {
             return Err(Error::Contract(Violation::Mode));
         }
-        let native = batch.native_seconds()?;
+        batch.validate_native_input()?;
         let batch_bytes = encode(batch)?;
         if observation.package_sha256 != package.pin()
             || observation.batch_sha256 != digest(&batch_bytes)
         {
             return Err(Error::Contract(Violation::Evidence));
         }
-        let event = native
+        let event = batch
             .events
             .iter()
             .find(|event| event.id == observation.event_id)
@@ -59,11 +60,16 @@ impl MatchAssessmentInput {
         binding.push(b']');
         let input = Self {
             document: Document {
-                format: "detectr.match-assessment-input/1".into(),
+                format: if batch.format == BATCH_NANOS {
+                    "detectr.match-assessment-input/2"
+                } else {
+                    "detectr.match-assessment-input/1"
+                }
+                .into(),
                 observation: observation.clone(),
                 input_sha256: digest(&binding),
-                tenant: native.tenant.clone(),
-                evaluated_at: native.evaluated_at,
+                tenant: batch.tenant.clone(),
+                evaluated_at: batch.evaluated_at,
                 event: event.clone(),
             },
         };
@@ -80,9 +86,11 @@ impl MatchAssessmentInput {
             return Err(Error::Contract(Violation::Evidence));
         }
         let document: Document = decode(bytes)?;
-        if document.format != "detectr.match-assessment-input/1" {
-            return Err(Error::Contract(Violation::Version));
-        }
+        let format = match document.format.as_str() {
+            "detectr.match-assessment-input/1" => BATCH_SECONDS,
+            "detectr.match-assessment-input/2" => BATCH_NANOS,
+            _ => return Err(Error::Contract(Violation::Version)),
+        };
         let observation = &document.observation;
         if [
             &observation.package_sha256,
@@ -97,14 +105,24 @@ impl MatchAssessmentInput {
             return Err(Error::Contract(Violation::Evidence));
         }
         Batch {
-            format: "detectr.batch/1".into(),
+            format: format.into(),
             tenant: document.tenant.clone(),
             evaluated_at: document.evaluated_at,
             events: vec![document.event.clone()],
             limits: crate::TaskLimits::default(),
         }
-        .validate()?;
+        .validate_native_input()?;
         Ok(Self { document })
+    }
+
+    // Only the evidence and decision contracts use whole seconds. The
+    // original event and cutoff have already been checked in the source unit.
+    fn seconds(&self, at: u64) -> u64 {
+        if self.document.format == "detectr.match-assessment-input/2" {
+            at / 1_000_000_000
+        } else {
+            at
+        }
     }
 
     pub fn observation(&self) -> &Observation {
@@ -121,8 +139,8 @@ impl MatchAssessmentInput {
                 rule_id: &doc.observation.rule_id,
                 tenant: &doc.tenant,
                 fields: &doc.event.fields,
-                event_at: doc.event.at,
-                evaluated_at: doc.evaluated_at,
+                event_at: self.seconds(doc.event.at),
+                evaluated_at: self.seconds(doc.evaluated_at),
             },
             evidence,
         )
@@ -152,10 +170,10 @@ impl MatchAssessmentInput {
         MultiScope {
             rule_id: &doc.observation.rule_id,
             tenant: &doc.tenant,
-            evaluated_at: doc.evaluated_at,
+            evaluated_at: self.seconds(doc.evaluated_at),
             events: vec![ScopedEvent {
                 id: &doc.event.id,
-                at: doc.event.at,
+                at: self.seconds(doc.event.at),
                 fields: &doc.event.fields,
             }],
         }

@@ -9,7 +9,7 @@ default-run = "detectr"
 
 [features]
 default = ["authoring", "sql", "publication", "registry", "ursus"]
-ursus = ["dep:rustix"]
+ursus = ["dep:rustix", "dep:sha2", "dep:hex"]
 publication = []
 registry = ["dep:rsigma-data"]
 authoring = ["dep:serde_yaml_bw", "dep:yaml_serde", "dep:rustix"]
@@ -26,6 +26,8 @@ path = "src/bin/publication-plan.rs"
 required-features = ["publication"]
 
 [dependencies]
+sha2 = { version = "=0.11.1", default-features = false, optional = true }
+hex = { version = "=0.4.3", default-features = false, features = ["alloc"], optional = true }
 detectr-finding-contract = { version = "=0.1.0", path = "finding-contract" }
 rsigma-data = { path = "local/dependencies/rsigma-antalya/rsigma-data", optional = true }
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing", "formatting", "macros"] }

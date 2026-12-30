@@ -34,7 +34,7 @@ fn a_failed_or_malformed_scan_cannot_be_a_zero_match_receipt() -> Result {
     for body in [
         r#"echo '{"events":[]}'; exit 3"#,
         r#"echo '{"events":[],"extra":1}'"#,
-        r#"echo '{"events":[{"occurrence_id":"a","ts_ns":1,"payload":{}}]}'"#,
+        r#"echo '{"events":[{"occurrence_id":"a","ts_ns":1,"payload":{"detectr.timestamp_ns":2}}]}'"#,
         r#"echo '{"events":[{"occurrence_id":"a","ts_ns":101000000000,"payload":{}}]}'"#,
         r#"echo '{"events":[{"occurrence_id":"a","ts_ns":0,"payload":{}},{"occurrence_id":"a","ts_ns":0,"payload":{}}]}'"#,
         "head -c 65537 /dev/zero >&2",
@@ -95,5 +95,46 @@ fn real_snapshot_preserves_cutoff_order_and_zero_matches() -> Result {
     source["limits"] = json!({"max_events":1,"max_matches":1});
     let bytes = encode(&source)?;
     assert!(match_snapshot(&package, &bytes, &digest(&bytes), Path::new(FILE), &runner).is_err());
+    Ok(())
+}
+
+#[test]
+fn large_shard_and_fractional_cutoff_preserve_exact_times_and_bounds() -> Result {
+    let dir = support::OwnedDir::new()?;
+    let runner = dir.join("runner");
+    let file = dir.join("events.parquet");
+    let package = Package::admit(PACKAGE)?;
+    let blob = vec![1u8; detectr::limits::ARTIFACT_BYTES + 1];
+    fs::write(&file, &blob)?;
+    let mut source: Value = decode(SOURCE)?;
+    source["evaluated_at"] = json!(100_000_000_002_u64);
+    source["parquet_sha256"] = json!(digest(&blob));
+    let script = r#"#!/bin/sh
+set -eu
+grep -q '"as_of":100000000002'
+echo '{"events":[{"occurrence_id":"z","ts_ns":100000000001,"payload":{"CommandLine":"whoami"}},{"occurrence_id":"a","ts_ns":100000000002,"payload":{}}]}'
+"#;
+    fs::write(&runner, script)?;
+    fs::set_permissions(&runner, fs::Permissions::from_mode(0o700))?;
+    let bytes = encode(&source)?;
+    let run = || match_snapshot(&package, &bytes, &digest(&bytes), &file, &runner);
+    let result = run()?;
+    assert_eq!(result.batch.events[0].at, 100_000_000_001);
+    assert_eq!(result.batch.events[1].at, result.batch.evaluated_at);
+    assert_eq!(result.receipt.matches[0].event_id, "z");
+    assert_eq!(result.receipt.batch_sha256, digest(&encode(&result.batch)?));
+    fs::write(
+        &runner,
+        script.replace("100000000002,\"payload", "100000000003,\"payload"),
+    )?;
+    assert!(matches!(
+        run(),
+        Err(detectr::Error::Time(detectr::contracts::TimeError::Future))
+    ));
+    fs::File::create(&file)?.set_len(detectr::ursus::MAX_PARQUET_BYTES + 1)?;
+    assert!(matches!(
+        run(),
+        Err(detectr::Error::Contract(detectr::Violation::Limit))
+    ));
     Ok(())
 }

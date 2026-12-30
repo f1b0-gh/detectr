@@ -1,7 +1,7 @@
 //! Finite ECSpect-next publications from native matching receipts.
 use crate::contracts::codec::{decode, digest, encode, verify};
 use crate::contracts::{TimeError, UnixNanos, UnixSeconds, is_sha256};
-use crate::matching::SOURCE_TIMESTAMP_NS;
+use crate::matching::{BATCH_NANOS, SOURCE_TIMESTAMP_NS};
 use crate::{Batch, Error, Event, Mode, Receipt, Violation};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,14 +39,14 @@ pub(crate) fn candidate_id(
     )?)
 }
 
-// The native batch passed here already uses whole seconds. A floored projection
-// also retains its original nanosecond timestamp and exact evaluation cutoff.
-fn observed_at(event: &Event, evaluated_at: u64) -> Result<String, Error> {
-    let nanos = match event.fields.get(SOURCE_TIMESTAMP_NS) {
-        Some(value) => {
+fn observed_at(event: &Event, batch: &Batch) -> Result<String, Error> {
+    let nanos = match (batch.format.as_str(), event.fields.get(SOURCE_TIMESTAMP_NS)) {
+        // Batch validation binds any retained source field to this exact instant.
+        (BATCH_NANOS, _) => i128::from(event.at),
+        (_, Some(value)) => {
             let nanos = UnixNanos::new(value.as_i64().ok_or(Error::Contract(Violation::Event))?);
             if nanos
-                .floor_seconds_at(UnixSeconds::new(evaluated_at))?
+                .floor_seconds_at(UnixSeconds::new(batch.evaluated_at))?
                 .get()
                 != event.at
             {
@@ -54,7 +54,7 @@ fn observed_at(event: &Event, evaluated_at: u64) -> Result<String, Error> {
             }
             i128::from(nanos.get())
         }
-        None => i128::from(event.at) * 1_000_000_000,
+        (_, None) => i128::from(event.at) * 1_000_000_000,
     };
     let timestamp =
         OffsetDateTime::from_unix_timestamp_nanos(nanos).map_err(|_| TimeError::Overflow)?;
@@ -72,11 +72,11 @@ pub fn finding_publications(
     }
     verify(bytes, receipt_sha256)?;
     let receipt: Receipt = decode(bytes)?;
-    let native = batch.native_seconds()?;
+    batch.validate_native_input()?;
     if !receipt.matches_batch_scope(batch)? {
         return Err(Error::Contract(Violation::Source));
     }
-    let events: BTreeMap<_, _> = native
+    let events: BTreeMap<_, _> = batch
         .events
         .iter()
         .map(|event| (event.id.as_str(), event))
@@ -91,10 +91,15 @@ pub fn finding_publications(
             &receipt.package_sha256,
             &observation.rule_id,
             &event.id,
-            event.at,
+            // Candidate IDs share the existing seconds-based contract.
+            if batch.format == BATCH_NANOS {
+                event.at / 1_000_000_000
+            } else {
+                event.at
+            },
         )?;
         let id = publication_id("finding", receipt_sha256, &candidate)?;
-        let timestamp = observed_at(event, native.evaluated_at)?;
+        let timestamp = observed_at(event, batch)?;
         rows.push(json!({
             "format": FORMAT, "kind": "finding", "tenant": batch.tenant,
             "publication_id": id, "candidate_id": candidate, "receipt_sha256": receipt_sha256,
