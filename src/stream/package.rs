@@ -35,6 +35,9 @@ pub struct StreamConfig {
     pub on_capacity: CapacityPolicy,
     pub max_groups: usize,
     pub max_entries: usize,
+    /// Separate limit on each group's window and reference buffer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_entries_per_group: Option<usize>,
     pub suppress_seconds: u64,
     pub reset_on_match: bool,
 }
@@ -44,11 +47,22 @@ impl Default for StreamConfig {
             on_capacity: CapacityPolicy::Refuse,
             max_groups: 256,
             max_entries: 4096,
+            max_entries_per_group: None,
             suppress_seconds: 0,
             reset_on_match: false,
         }
     }
 }
+impl StreamConfig {
+    pub(super) fn group_limit(&self) -> usize {
+        self.max_entries_per_group
+            .unwrap_or(match self.on_capacity {
+                CapacityPolicy::Refuse => self.max_entries,
+                CapacityPolicy::EvictOldest => self.max_entries.min(1024),
+            })
+    }
+}
+
 /// RSigma's sliding windows compare integer timestamps to integer durations.
 /// Keep their units identical for evaluation, eviction, suppression and restore.
 pub(super) fn native_clock<'a>(
@@ -105,6 +119,7 @@ pub(crate) fn validate_profile(
 ) -> Result<(), Error> {
     if !(1..=256).contains(&config.max_groups)
         || !(1..=4096).contains(&config.max_entries)
+        || !(1..=config.max_entries).contains(&config.group_limit())
         || config.suppress_seconds > 86400
         || collection.correlations.len() > 8
     {

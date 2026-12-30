@@ -161,7 +161,8 @@ the lock hashes those exact original bytes.
 
 Correlation rules cause a version-2 runtime package to be generated. An optional
 `stream` block also selects version 2 and accepts the existing fields
-`max_groups`, `max_entries`, `suppress_seconds` and `reset_on_match`.
+`max_groups`, `max_entries`, `max_entries_per_group`, `on_capacity`,
+`suppress_seconds` and `reset_on_match`.
 `stream` is valid only with streaming mode. Existing supported Sigma profiles
 and bounds still apply. See [streaming.md](streaming.md) and [sql.md](sql.md).
 

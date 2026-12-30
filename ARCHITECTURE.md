@@ -56,10 +56,11 @@ Replaying the same ordered history preserves occurrence identities.
 Capacity is shared by all live rule and group pairs in a partition. Strict
 execution refuses an overfull step and leaves its predecessor available.
 A package may opt into [whole-group eviction](docs/streaming.md#capacity-and-incomplete-history).
-Once any state is lost, the receipt and checkpoint record degraded history
-through every subsequent step. The assessment bridge refuses these receipts.
-This trades completeness for continued processing, including the possibility of
-missed correlations or repeated alerts after suppression state is lost.
+Entry pressure removes the largest contributor to the exhausted budget.
+Group-count pressure removes the least recently active pair. Receipts that
+cover incomplete history cannot enter assessment. Plain sliding windows
+recover once the last eviction lies outside every window. Suppression and
+reset-on-match can propagate the loss across windows and require replay.
 
 ### What the identifiers mean
 
