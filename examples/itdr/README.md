@@ -1,11 +1,10 @@
 # Cloud withdrawal rules
 
-Use a verified Normalizr `itdr.cloud/1` JSONL envelope, its independently retained
-input digest and the SHA-256 of its raw acquisition receipt. The host supplies the
+The [example adapter](projection.rs) converts a verified Normalizr `itdr.cloud/1` JSONL envelope into a native batch. Supply the independently retained input digest and the SHA-256 of the raw acquisition receipt. The host supplies the
 tenant and endpoint. Use one receipt per ordered export.
 
 ```sh
-detectr itdr-batch "$TENANT" "$ENDPOINT" "$RECEIPT_SHA" "$INPUT_SHA" envelope.jsonl > batch.json
+cargo run --locked --example itdr -- "$TENANT" "$ENDPOINT" "$RECEIPT_SHA" "$INPUT_SHA" envelope.jsonl > batch.json
 detectr match examples/itdr/package.json batch.json > matches.json
 detectr finding-publications matches.json "$(sha256sum matches.json | cut -d' ' -f1)" batch.json > findings.json
 ```
