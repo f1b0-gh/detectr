@@ -290,6 +290,33 @@ fn escalation_only_profile_has_no_enrichment_or_dismissal_route() -> Result<(), 
 }
 
 #[test]
+fn expired_escalation_still_routes_the_match_but_unreviewed_policies_do_not() -> Result<(), Error> {
+    let mut doc = package_doc();
+    doc["checks"] = json!([]);
+    let p = Package::admit(&encode(&doc)?)?;
+    let b = batch()?;
+    let obs = &evaluate(&p, &b)?.matches[0];
+    let mut pd = policy_doc(&p);
+    pd["profile"] = json!("escalate_only");
+    for deadline in [19, 20, 21] {
+        pd["review"]["valid_until"] = json!(deadline);
+        let result = decide(&p, &b, obs, &policy(&p, &pd)?, &[])?;
+        assert_eq!(result.disposition(), DecisionDisposition::Escalate);
+        let value: Value = decode(&encode(&result)?)?;
+        assert_eq!(value["reason"], "escalation_only");
+        assert_eq!(value["requests"], json!([]));
+        assert_eq!(value["obligations"], json!([]));
+    }
+    for (field, value) in [("status", json!("draft")), ("reviewed_at", json!(21))] {
+        pd["review"] = policy_doc(&p)["review"].clone();
+        pd["review"][field] = value;
+        let result = decide(&p, &b, obs, &policy(&p, &pd)?, &[])?;
+        assert_eq!(result.disposition(), DecisionDisposition::Inconclusive);
+    }
+    Ok(())
+}
+
+#[test]
 fn every_streaming_member_must_satisfy_the_diagnostic_policy() -> Result<(), Error> {
     let mut doc = package_doc();
     doc["format"] = json!("detectr.package/2");
