@@ -8,7 +8,8 @@ publish = false
 default-run = "detectr"
 
 [features]
-default = ["authoring", "sql", "publication", "registry"]
+default = ["authoring", "sql", "publication", "registry", "ursus"]
+ursus = ["dep:rustix"]
 publication = []
 registry = ["dep:rsigma-data"]
 authoring = ["dep:serde_yaml_bw", "dep:yaml_serde", "dep:rustix"]
@@ -26,13 +27,13 @@ required-features = ["publication"]
 
 [dependencies]
 detectr-finding-contract = { version = "=0.1.0", path = "finding-contract" }
-rsigma-data = { path = "../rsigma-antalya/rsigma-data", optional = true }
+rsigma-data = { path = "local/dependencies/rsigma-antalya/rsigma-data", optional = true }
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
-antalya-rs = { version = "=0.1.1", path = "../antalya-rs", optional = true, default-features = false, features = ["arrow"] }
+antalya-rs = { version = "=0.1.1", path = "local/dependencies/antalya-rs", optional = true, default-features = false, features = ["arrow"] }
 enrichr = { path = "../enrichr" }
-rsigma-parser = { path = "../rsigma-antalya/local/upstream/rsigma/crates/rsigma-parser", default-features = false }
-rsigma-eval = { path = "../rsigma-antalya/local/upstream/rsigma/crates/rsigma-eval", default-features = false }
-rsigma-antalya-runner = { path = "../rsigma-antalya/rsigma-antalya-runner", optional = true, default-features = false }
+rsigma-parser = { path = "local/dependencies/rsigma-antalya/local/upstream/rsigma/crates/rsigma-parser", default-features = false }
+rsigma-eval = { path = "local/dependencies/rsigma-antalya/local/upstream/rsigma/crates/rsigma-eval", default-features = false }
+rsigma-antalya-runner = { path = "local/dependencies/rsigma-antalya/rsigma-antalya-runner", optional = true, default-features = false }
 serde = { version = "=1.0.229", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 thiserror = { version = "=2.0.21", default-features = false }
@@ -42,7 +43,7 @@ yaml_serde = { version = "=0.10.7", optional = true }
 serde_yaml_bw = { version = "=2.5.8", path = "../lo-next/promise/vendor/serde_yaml_bw-2.5.8", optional = true, default-features = false, features = ["serde-yaml-compat"] }
 
 [target.'cfg(unix)'.dependencies]
-# Safe nonblocking pipes and process ownership for the host lo-spec checker.
+# Safe nonblocking pipes and process ownership for lo-spec and Ursus.
 rustix = { version = "=1.1.6", optional = true, default-features = false, features = ["std", "fs", "process"] }
 
 [dev-dependencies]
