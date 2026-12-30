@@ -1,0 +1,15 @@
+{
+  "format": "detectr.decision-policy/1",
+  "id": "git-archive-escalation",
+  "revision": "1",
+  "package_sha256": "75a8d98106ebf496a74bbdd51b8b211e059b53d83b211fb77518d28a6c71fadb",
+  "rule_id": "git-archive",
+  "profile": "escalate_only",
+  "review": {
+    "status": "reviewed",
+    "reviewer": "example-owner",
+    "reference": "synthetic-expired-review",
+    "reviewed_at": 1,
+    "valid_until": 2
+  }
+}

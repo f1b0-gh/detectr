@@ -17,6 +17,12 @@ fn capabilities_and_inspection_describe_real_compiled_worker() -> Result {
     );
     let doc: Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(doc["format"], "detectr.capabilities/1");
+    assert_eq!(doc["features"]["ursus"], cfg!(feature = "ursus"));
+    assert_eq!(doc["features"]["registry"], cfg!(feature = "registry"));
+    assert_eq!(
+        doc["entry_contracts"]["stream_task"][2],
+        "detectr.stream-task/3"
+    );
     assert_eq!(doc["features"]["sql"], cfg!(feature = "sql"));
     assert_eq!(
         doc["features"]["sql_admission"],
@@ -81,6 +87,7 @@ fn invalid_payloads_remain_typed_and_diagnostics_never_echo_parser_text() -> Res
     );
     for (feature, command, enabled) in [
         ("sql", "plan-sql", cfg!(feature = "sql")),
+        ("ursus", "match-ursus", cfg!(feature = "ursus")),
         ("authoring", "check", cfg!(feature = "authoring")),
     ] {
         if enabled {

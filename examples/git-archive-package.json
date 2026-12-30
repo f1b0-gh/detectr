@@ -1,0 +1,8 @@
+{
+  "format": "detectr.package/1",
+  "id": "git-trace",
+  "revision": "1",
+  "mode": "streaming",
+  "rules": "title: Git archive command\nid: git-archive\nlogsource: {product: git, category: trace2}\ndetection:\n  selected:\n    event: cmd_name\n    name: archive\n  condition: selected\n",
+  "checks": []
+}

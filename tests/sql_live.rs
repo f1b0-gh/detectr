@@ -86,7 +86,7 @@ async fn execute(
 }
 
 #[test]
-#[ignore = "run with ../antalya-rs/scripts/fixture.py; never use ambient service credentials"]
+#[ignore = "run with local/dependencies/antalya-rs/scripts/fixture.py in an owned fixture"]
 fn real_sql_results_are_completion_bound_and_scope_checked() -> TestResult {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

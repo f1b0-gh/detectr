@@ -93,8 +93,10 @@ fn selection_cannot_be_smuggled_into_old_manifest_or_unchecked_api() -> Result<(
     s["source"]["row_selection"] =
         json!({"reference":"0".repeat(64),"equals":{"profile":"sysmon/1"}});
     assert!(prepare_sql(&package("process_creation")?, &s).is_err());
-    s["version"] = json!(8);
-    assert!(prepare_sql(&package("process_creation")?, &s).is_err());
+    for version in [8, 9] {
+        s["version"] = json!(version);
+        assert!(prepare_sql(&package("process_creation")?, &s).is_err());
+    }
     Ok(())
 }
 
@@ -129,7 +131,7 @@ fn selected_source_roundtrips_without_downgrade_or_arbitrary_sql() -> Result<(),
         bad["source"]["row_selection"] = change;
         assert!(rsigma_antalya_runner::source::SourceManifest::restore(&bad).is_err());
     }
-    for version in [1, 5, 7] {
+    for version in [1, 5, 7, 8] {
         let mut bad = saved.clone();
         bad["version"] = json!(version);
         assert!(rsigma_antalya_runner::source::SourceManifest::restore(&bad).is_err());

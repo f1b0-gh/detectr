@@ -25,6 +25,7 @@ pub use guidance::{
     GuideReferenceMetadata,
 };
 pub mod ioc;
+pub mod itdr;
 pub mod matching;
 pub mod projection;
 #[cfg(feature = "registry")]
@@ -57,8 +58,12 @@ pub mod contracts;
 pub mod diagnostics;
 pub mod inspection;
 pub mod limits;
+#[cfg(any(feature = "authoring", feature = "ursus"))]
+mod process;
 #[cfg(feature = "sql-admission")]
 mod sql_profile;
+#[cfg(feature = "ursus")]
+pub mod ursus;
 #[cfg(feature = "sql")]
 pub use corpus::CorpusSelection;
 pub use limits::TaskLimits;
@@ -85,10 +90,10 @@ pub use sql::{
     prepare_sql_evidence, prepare_sql_roles, prepare_sql_roles_covered, prepare_sql_selected,
 };
 pub use stream::{
-    MissingStreamSubject, RetainedStreamEvents, RetainedStreamReceipt, StreamAssessment,
-    StreamAssessmentInput, StreamCheckpoint, StreamConfig, StreamCorrelation, StreamEvaluator,
-    StreamEventRef, StreamMatch, StreamObservation, StreamReceipt, StreamResult, StreamTask,
-    assess_stream, run_stream,
+    CapacityPolicy, MissingStreamSubject, RetainedStreamEvents, RetainedStreamReceipt,
+    StreamAssessment, StreamAssessmentInput, StreamCheckpoint, StreamConfig, StreamCorrelation,
+    StreamDegradation, StreamEvaluator, StreamEventRef, StreamMatch, StreamObservation,
+    StreamReceipt, StreamResult, StreamTask, assess_stream, run_stream,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +114,9 @@ pub enum Violation {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[cfg(feature = "ursus")]
+    #[error("Ursus snapshot execution failed")]
+    Ursus(#[from] ursus::UrsusError),
     #[cfg(feature = "registry")]
     #[error("registry admission failed")]
     Registry(#[from] rsigma_data::registry::RegistryError),

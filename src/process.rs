@@ -1,6 +1,20 @@
-//! Bounded host checker I/O; the explicitly selected executable remains trusted.
-use super::{BuildError, invalid};
-use std::{path::Path, process::ExitStatus, time::Duration};
+//! One-shot, trusted host tools with bounded pipes and a common deadline.
+use std::{
+    process::{Command, ExitStatus},
+    time::Duration,
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProcessError {
+    #[error("child process I/O failed")]
+    Io(#[from] std::io::Error),
+    #[error("child process deadline exceeded")]
+    Deadline,
+    #[error("child process output exceeded its byte limit")]
+    OutputLimit,
+    #[error("child process pipe unavailable")]
+    MissingPipe,
+}
 
 #[cfg(all(
     unix,
@@ -11,20 +25,20 @@ use std::{path::Path, process::ExitStatus, time::Duration};
         target_os = "redox"
     ))
 ))]
-pub(super) fn run(
-    executable: &Path,
-    root: &Path,
+pub(crate) fn run(
+    command: &mut Command,
+    mut input: &[u8],
+    output_limit: usize,
     timeout: Duration,
-) -> Result<(ExitStatus, Vec<u8>, Vec<u8>), BuildError> {
-    use super::io;
+) -> Result<(ExitStatus, Vec<u8>, Vec<u8>), ProcessError> {
     use rustix::{
         fs::{OFlags, fcntl_getfl, fcntl_setfl},
         process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid},
     };
     use std::{
-        io::{ErrorKind, Read},
+        io::{ErrorKind, Read, Write},
         os::{fd::AsFd, unix::process::CommandExt},
-        process::{Child, Command, Stdio},
+        process::{Child, Stdio},
         time::Instant,
     };
 
@@ -63,72 +77,85 @@ pub(super) fn run(
         fcntl_setfl(fd, fcntl_getfl(fd)? | OFlags::NONBLOCK)?;
         Ok(())
     }
-    fn read_chunk(reader: &mut impl Read, bytes: &mut Vec<u8>) -> Result<bool, BuildError> {
+    fn read_chunk(
+        reader: &mut impl Read,
+        bytes: &mut Vec<u8>,
+        limit: usize,
+    ) -> Result<bool, ProcessError> {
         let mut chunk = [0; 8192];
         match reader.read(&mut chunk) {
             Ok(0) => Ok(true),
-            Ok(count) if bytes.len() + count <= 65_536 => {
+            Ok(count) if bytes.len() + count <= limit => {
                 bytes.extend_from_slice(&chunk[..count]);
                 Ok(false)
             }
-            Ok(_) => Err(invalid("lo-spec", "checker output exceeds 64 KiB")),
+            Ok(_) => Err(ProcessError::OutputLimit),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
                 Ok(false)
             }
-            Err(e) => Err(io(Path::new("lo-spec output"), e)),
+            Err(e) => Err(e.into()),
         }
     }
 
     let deadline = Instant::now() + timeout;
-    let child = Command::new(executable)
-        .args(["--json", "check"])
-        .arg(root)
-        .args(["--target", "wasip3"])
-        .stdin(Stdio::null())
+    let child = command
+        .stdin(if input.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
-        .spawn()
-        .map_err(|e| io(executable, e))?;
+        .spawn()?;
     let mut owned = OwnedChild {
         pid: Pid::from_child(&child),
         child,
         reaped: false,
     };
-    let result = (|| {
-        let mut stdout = owned
-            .child
-            .stdout
-            .take()
-            .ok_or_else(|| invalid("lo-spec", "stdout unavailable"))?;
-        let mut stderr = owned
-            .child
-            .stderr
-            .take()
-            .ok_or_else(|| invalid("lo-spec", "stderr unavailable"))?;
-        nonblocking(&stdout).map_err(|e| io(executable, e))?;
-        nonblocking(&stderr).map_err(|e| io(executable, e))?;
+    let result = (|| -> Result<_, ProcessError> {
+        let mut stdout = owned.child.stdout.take().ok_or(ProcessError::MissingPipe)?;
+        let mut stderr = owned.child.stderr.take().ok_or(ProcessError::MissingPipe)?;
+        let mut stdin = owned.child.stdin.take();
+        if let Some(writer) = &stdin {
+            nonblocking(writer)?;
+        }
+        nonblocking(&stdout)?;
+        nonblocking(&stderr)?;
         let (mut output, mut errors) = (Vec::new(), Vec::new());
         let (mut out_eof, mut err_eof) = (false, false);
         loop {
             if Instant::now() >= deadline {
-                return Err(invalid("lo-spec", "checker deadline exceeded"));
+                return Err(ProcessError::Deadline);
             }
             // One chunk per pipe per iteration: neither can starve the deadline.
+            if !input.is_empty() {
+                let writer = stdin.as_mut().ok_or(ProcessError::MissingPipe)?;
+                match writer.write(input) {
+                    Ok(0) => return Err(std::io::Error::from(ErrorKind::WriteZero).into()),
+                    Ok(n) => input = &input[n..],
+                    Err(e)
+                        if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
+                    Err(e) => return Err(e.into()),
+                }
+                if input.is_empty() {
+                    drop(stdin.take());
+                }
+            }
             if !out_eof {
-                out_eof = read_chunk(&mut stdout, &mut output)?;
+                out_eof = read_chunk(&mut stdout, &mut output, output_limit)?;
             }
             if !err_eof {
-                err_eof = read_chunk(&mut stderr, &mut errors)?;
+                err_eof = read_chunk(&mut stderr, &mut errors, 65_536)?;
             }
-            if out_eof && err_eof {
+            if input.is_empty() && out_eof && err_eof {
                 match waitid(
                     WaitId::Pid(owned.pid),
                     WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
                 ) {
                     Ok(Some(_)) => return Ok((output, errors)),
                     Ok(None) | Err(rustix::io::Errno::INTR) => {}
-                    Err(e) => return Err(io(executable, e.into())),
+                    Err(e) => return Err(ProcessError::Io(e.into())),
                 }
             }
             std::thread::sleep(
@@ -137,7 +164,7 @@ pub(super) fn run(
         }
     })();
     // Cleanup runs on success and every ordinary error, with RAII as a fallback.
-    let status = owned.finish().map_err(|e| io(executable, e))?;
+    let status = owned.finish()?;
     let (output, errors) = result?;
     Ok((status, output, errors))
 }
@@ -151,13 +178,15 @@ pub(super) fn run(
         target_os = "redox"
     ))
 )))]
-pub(super) fn run(
-    _executable: &Path,
-    _root: &Path,
+pub(crate) fn run(
+    _command: &mut Command,
+    _input: &[u8],
+    _output_limit: usize,
     _timeout: Duration,
-) -> Result<(ExitStatus, Vec<u8>, Vec<u8>), BuildError> {
-    Err(invalid(
-        "lo-spec",
-        "bounded checker requires Unix nonblocking pipes and waitid NOWAIT support",
-    ))
+) -> Result<(ExitStatus, Vec<u8>, Vec<u8>), ProcessError> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "bounded child execution requires Unix nonblocking pipes and waitid NOWAIT support",
+    )
+    .into())
 }

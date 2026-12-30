@@ -1,0 +1,11 @@
+{
+  "format": "detectr.ursus-source/1",
+  "package_sha256": "74d6375600b40b939e2cc1e954939e98de6f2856756ee51369214a525e885e4f",
+  "parquet_sha256": "7d3e545550e1ece328db11706cc3052d2cf47925b9c5c2165271426f591a8e96",
+  "tenant": "acme",
+  "evaluated_at": 100000000000,
+  "logsource": {
+    "product": "windows",
+    "category": "process_creation"
+  }
+}
