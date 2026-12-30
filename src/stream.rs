@@ -5,7 +5,9 @@ pub use assessment::{
     MissingStreamSubject, RetainedStreamEvents, RetainedStreamReceipt, StreamAssessment,
     StreamAssessmentInput, StreamObservation, assess_stream,
 };
+mod history;
 mod package;
+mod retention;
 mod snapshot;
 pub(crate) use package::validate_profile;
 pub use package::{CapacityPolicy, StreamConfig};
@@ -17,6 +19,7 @@ use rsigma_eval::ResultBody;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 const PROFILE: &str = "detectr.stream/1-rsigma-snapshot/8";
 const STRICT_PROFILE: &str = "detectr.stream/2-rsigma-snapshot/8";
@@ -72,6 +75,8 @@ struct CheckpointDocument {
     degraded: Option<StreamDegradation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_eviction_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "history::Clocks::is_empty")]
+    degraded_rules: history::Clocks,
     state: Value,
 }
 
@@ -97,70 +102,6 @@ impl StreamDegradation {
     }
 }
 
-// A step can span recovery. Its receipt must still disclose any affected
-// observations even when its successor checkpoint has complete windows.
-struct History {
-    active: Option<StreamDegradation>,
-    receipt: Option<StreamDegradation>,
-    last_eviction_at: Option<u64>,
-    window: Option<u64>,
-}
-
-impl History {
-    fn resume(
-        predecessor: Option<&StreamCheckpoint>,
-        collection: &rsigma_parser::SigmaCollection,
-        config: &StreamConfig,
-    ) -> Self {
-        let previous = predecessor.map(|cp| &cp.document);
-        let active = previous.and_then(|doc| doc.degraded);
-        let window = if config.suppress_seconds == 0 && !config.reset_on_match {
-            collection
-                .correlations
-                .iter()
-                .map(|rule| rule.timespan.seconds)
-                .max()
-        } else {
-            None
-        };
-        // A v2 checkpoint lacks an eviction clock. The last processed event
-        // is a conservative upper bound, even after an idle watermark advance.
-        let last_eviction_at = previous
-            .filter(|_| active.is_some() && window.is_some())
-            .and_then(|doc| {
-                doc.last_eviction_at
-                    .or_else(|| doc.last_event.as_ref().map(|e| e.0))
-            });
-        Self {
-            active,
-            receipt: None,
-            last_eviction_at,
-            window,
-        }
-    }
-
-    fn advance(&mut self, now: u64) {
-        // RSigma retains the inclusive lower edge of a sliding window.
-        if let (Some(at), Some(span)) = (self.last_eviction_at, self.window)
-            && now.saturating_sub(at) > span
-        {
-            self.active = None;
-            self.last_eviction_at = None;
-        }
-    }
-
-    fn observe(&mut self, at: u64, offset: u64, evicted: u64) -> Result<(), Error> {
-        self.advance(at);
-        self.receipt = self.receipt.or(self.active);
-        if evicted > 0 {
-            StreamDegradation::record(&mut self.active, offset, evicted)?;
-            StreamDegradation::record(&mut self.receipt, offset, evicted)?;
-            self.last_eviction_at = self.window.map(|_| at);
-        }
-        Ok(())
-    }
-}
-
 /// Immutable state artifact. The coordinator, not this type, accepts successors.
 #[derive(Serialize)]
 #[serde(transparent)]
@@ -180,22 +121,7 @@ impl StreamCheckpoint {
         let document: CheckpointDocument = decode(bytes)?;
         let pin = digest(bytes);
         if accepted_sha256.is_some_and(|expected| pin != expected)
-            || document.degraded.is_some_and(|loss| {
-                loss.first_eviction_offset >= document.next_offset || loss.evicted_groups == 0
-            })
-            || match (
-                document.format.as_str(),
-                document.degraded,
-                document.last_eviction_at,
-            ) {
-                ("detectr.stream-checkpoint/1", None, None)
-                | ("detectr.stream-checkpoint/2", Some(_), None) => false,
-                ("detectr.stream-checkpoint/3", Some(_), Some(at)) => document
-                    .last_event
-                    .as_ref()
-                    .is_none_or(|(last, _)| at > *last),
-                _ => true,
-            }
+            || !document.valid_history()
             || !matches!(
                 document.state_profile.as_str(),
                 PROFILE | STRICT_PROFILE | NANO_PROFILE
@@ -264,6 +190,9 @@ pub struct StreamReceipt {
     pub matches: Vec<StreamMatch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub degraded: Option<StreamDegradation>,
+    /// Correlation IDs whose matches are ineligible for assessment in this step.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub degraded_rules: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "crate::TaskLimits::is_default")]
     pub limits: crate::TaskLimits,
 }
@@ -450,7 +379,7 @@ fn run_prepared<'a>(
         last_event = Some((event.at, event.id.clone()));
     }
     let mut matches = Vec::new();
-    let mut history = History::resume(predecessor, collection, config);
+    let mut history = history::History::resume(predecessor, collection)?;
     for (index, event) in batch.events.iter().enumerate() {
         let at = i64::try_from(event.at).map_err(|_| Error::Contract(Violation::Event))?;
         engine.evict_expired(at);
@@ -470,15 +399,21 @@ fn run_prepared<'a>(
             id: &event.id,
         };
         let can_grow = !detections.is_empty() && !collection.correlations.is_empty();
+        history.before_event(
+            event.at,
+            collection,
+            config,
+            detections
+                .iter()
+                .filter_map(|d| d.header.rule_id.as_deref()),
+        );
         let emitted = engine.process_with_detections(&reference, detections, at);
         // Expiration alone cannot increase any of the three capacity counters.
-        let evicted = if can_grow {
-            snapshot::enforce_capacity(collection, config, engine, event.at)?
-        } else {
-            0
-        };
-        // The checked to_offset above bounds every event offset.
-        history.observe(event.at, task.from_offset + index as u64, evicted)?;
+        if can_grow {
+            let losses = snapshot::enforce_capacity(collection, config, engine, event.at)?;
+            // The checked to_offset above bounds every event offset.
+            history.record(event.at, task.from_offset + index as u64, losses)?;
+        }
         for (emission, result) in emitted.into_iter().enumerate() {
             if matches.len() >= batch.limits.max_matches() {
                 return Err(Error::Contract(Violation::Limit));
@@ -537,17 +472,18 @@ fn run_prepared<'a>(
     }
     engine.evict_expired(i64::try_from(watermark).map_err(|_| Error::Contract(Violation::Event))?);
     let state = snapshot::freeze(collection, config, engine.export_state(), watermark)?;
-    history.advance(watermark);
-    let degraded = history.receipt.or(history.active);
+    history.finish(watermark, collection, config);
+    let degraded = history.receipt;
     let document = CheckpointDocument {
-        format: match (history.active, history.last_eviction_at) {
-            (None, _) => "detectr.stream-checkpoint/1",
-            (Some(_), None) => "detectr.stream-checkpoint/2",
-            (Some(_), Some(_)) => "detectr.stream-checkpoint/3",
+        format: if history.active.is_some() {
+            "detectr.stream-checkpoint/4"
+        } else {
+            "detectr.stream-checkpoint/1"
         }
         .into(),
         degraded: history.active,
-        last_eviction_at: history.last_eviction_at,
+        degraded_rules: history.clocks,
+        last_eviction_at: None,
         state_profile: profile.into(),
         package_sha256: package.pin().into(),
         tenant: batch.tenant.clone(),
@@ -563,11 +499,12 @@ fn run_prepared<'a>(
         format: match (profile == NANO_PROFILE, degraded.is_some()) {
             (false, false) => "detectr.stream-receipt/1",
             (true, false) => "detectr.stream-receipt/2",
-            (false, true) => "detectr.stream-receipt/3",
-            (true, true) => "detectr.stream-receipt/4",
+            (false, true) => "detectr.stream-receipt/5",
+            (true, true) => "detectr.stream-receipt/6",
         }
         .into(),
         degraded,
+        degraded_rules: history.affected,
         package_sha256: package.pin().into(),
         task_sha256: digest(&task_bytes),
         evaluated_at: batch.evaluated_at,

@@ -100,8 +100,9 @@ the same artifacts. Match identities survive
 rebatching of the same ordered history and bind the triggering event and emission
 ordinal. They do not provide global deduplication for a source that changes its
 IDs. A correlation includes its group, aggregate, window and matching event
-references. References preserve multiplicity; value/numeric aggregates can ignore
-missing fields even though those matched events appear in the reference list.
+references. Strict mode preserves repeated references. Numeric aggregates can ignore
+missing fields even when those events appear in the reference list. The
+eviction policy below compacts distinct values between events.
 Payload `id` fields cannot replace source-envelope identity.
 
 The current profile supports first-level sliding `event_count`, `value_count`,
@@ -126,7 +127,15 @@ takes an integer from 1 through `max_entries` and applies separately to the
 window and references of each pair. With strict refusal it defaults to
 `max_entries`. With eviction it defaults to the smaller of 1,024 and
 `max_entries`. A package that requires a larger single window can specify
-the cap explicitly before starting a partition. There are at most 32 detections,
+the cap explicitly before starting a partition.
+
+Admission rejects an event, distinct-value or temporal count that needs more
+entries than the effective group cap. For example, with a cap of 1,024,
+`gte: 1024` fits while `gt: 1024` and `gte: 2000` fail. Numeric thresholds
+such as a sum of 2,000 bytes have no such restriction. Several groups still
+compete for the shared budget.
+
+There are at most 32 detections,
 eight correlations and eight group fields. Each step defaults to 256 input events
 and 256 emitted matches; the host can select [per-task limits](execution-modes.md#per-task-event-and-result-budgets)
 up to 4,096 each. Windows and
@@ -147,52 +156,68 @@ in the package before starting the partition.
 {"stream":{"on_capacity":"evict_oldest","max_entries_per_group":512}}
 ```
 
-After each event that can grow state, Detectr removes whole rule/group pairs
-until every bound holds. It chooses victims in this order.
+With `evict_oldest`, a sliding `value_count` keeps the latest occurrence of
+each distinct value as its witness for the next event. Repeating one username
+refreshes its expiry without consuming another slot. A missing value adds
+no witness. These changes preserve the distinct count and cause no degradation.
 
-1. Remove any pair above its own entry or reference cap.
-2. If a global entry or reference budget is exceeded, remove the largest
-   contributor to that budget. If both are exceeded, compare each pair's
-   larger count. Recheck pressure after each removal.
-3. When only the group count is exceeded, remove the least recently active
-   pair. Many distinct new keys can still displace quiet groups. Partition
-   by a trusted source boundary when different sources need isolation.
+After processing a triggering event, Detectr keeps its emitted matches intact
+and makes the following changes to the state carried forward.
+
+1. If there are too many rule/group pairs, remove the least recently active
+   pair, including its suppression clock. Many distinct keys can still
+   displace quiet groups. Use trusted partition boundaries for isolation.
+2. Within each overfull pair, trim the oldest references to the local cap.
+   Remove their corresponding aggregate inputs and provenance together.
+   Suppression survives trimming.
+3. If the partition still exceeds its entry budget, trim the oldest reference
+   of the largest remaining buffer. Repeat until the budget holds. Every
+   aggregate entry has a reference. Some references have no numeric input.
 
 Ties use the oldest latest activity among windows, references and alerts,
-then rule ID and group key. Detectr removes the aggregate, contributions,
-references and suppression state together. Matches already emitted by the
-triggering event remain in the receipt. An imported checkpoint must already
-meet every bound. Replay older state that exceeds the new per-group cap.
+then rule ID and group key. Imported checkpoints must already fit every bound.
 
 | Task | Complete receipt | Receipt affected by eviction |
 | --- | --- | --- |
-| Versions 1 and 2, seconds | `detectr.stream-receipt/1` | `detectr.stream-receipt/3` |
-| Version 3, nanoseconds | `detectr.stream-receipt/2` | `detectr.stream-receipt/4` |
+| Versions 1 and 2, seconds | `detectr.stream-receipt/1` | `detectr.stream-receipt/5` |
+| Version 3, nanoseconds | `detectr.stream-receipt/2` | `detectr.stream-receipt/6` |
 
-An affected receipt records the first zero-based offset and the number of
-groups evicted during the affected history, including repeat evictions.
+`degraded_rules` lists correlation IDs affected at any event in the step.
+The summary records the first zero-based offset of the loss episode.
+`evicted_groups` counts pairs that lost history, once per pair per event,
+including trims and repeated losses.
 
 ```json
-{"degraded":{"first_eviction_offset":256,"evicted_groups":1}}
+{"degraded":{"first_eviction_offset":256,"evicted_groups":1},"degraded_rules":["repeated-block"]}
 ```
 
-`RetainedStreamReceipt::admit` refuses these receipts for assessment and
-decisions. A zero-match result during loss cannot rule out a correlation.
+A mixed receipt can feed assessment and decisions for the other rules.
+`assessment_inputs` skips all matches of affected rules, even if they
+recovered later in that step. The accepted receipt digest still binds every
+match. Admission refuses a degraded receipt with no eligible match and
+legacy degraded receipts (versions 3 and 4) without rule IDs. A zero-match
+result during loss cannot rule out a correlation.
 
-With suppression and reset disabled, a degraded `detectr.stream-checkpoint/3`
-includes `last_eviction_at` in the checkpoint's time unit. Every eviction
-restarts the wait. The oldest instant in a window is inclusive. For example,
-after eviction at second 5 with a longest window of 10 seconds, second 15
-remains affected. The first event or idle watermark strictly past 15 restores
-complete history. The successor then uses `detectr.stream-checkpoint/1`.
-A receipt covering even one affected event stays degraded when its checkpoint
-recovers. Recovery does not revise earlier receipts or reconstruct missed alerts.
+A `detectr.stream-checkpoint/4` stores a `degraded_rules` map of active
+correlation IDs to `last_eviction_at` and `last_input_at` in the checkpoint
+clock. Each affected rule can recover independently, before the next event
+or as the watermark advances.
 
-An older degraded checkpoint (version 2) uses the last processed event as a
-conservative bound on the eviction time. With suppression or reset-on-match
-enabled, missing alerts can alter later behavior indefinitely. These streams
-keep version 2 checkpoints and need a rebuild from retained events to recover.
-Hosts must understand the applicable formats before opting into eviction.
+- A sliding window includes its oldest instant. Loss at second 5 in a
+  10-second window therefore remains active through second 15.
+- With suppression, the full suppression interval must also have elapsed
+  since the last possible input. A missed alert can shift later alert times.
+- With reset on match, require a gap strictly longer than the rule window
+  since the last possible input. With both options, both conditions apply.
+
+A possible input is a detection referenced by that correlation, across all
+its groups. Each loss restarts both clocks. Unrelated traffic does not
+extend the wait. Continuous relevant input can delay recovery indefinitely.
+Replay retained events to recover sooner or reconstruct missed alerts.
+Earlier receipts stay unchanged. Once every rule recovers, the next
+checkpoint uses version 1. Treat legacy checkpoint loss as affecting every
+correlation. Version 3 supplies an eviction time. Version 2 uses the last
+processed event as a conservative bound.
 
 The worker still inspects a state snapshot after detections that can grow
 correlation state. No throughput guarantee follows from the capacity limits.
@@ -235,10 +260,10 @@ The library flow is:
 3. Restore source events with `RetainedStreamEvents::admit(bytes, accepted_sha256)`.
    The `detectr.stream-events/1` (seconds) or `detectr.stream-events/2` (nanoseconds) document contains `tenant`, `stream_id` and an
    `events` array using the same event shape as input batches. Include the trigger
-   and all referenced events, even when they came from earlier steps.
+   and all referenced events for each eligible match, including earlier steps.
 4. Call `receipt.assessment_inputs(&package, &events)` and retain each returned
    immutable input. Missing or mismatched events refuse preparation of the whole
-   set. A zero-match receipt returns an empty set.
+   set. A complete zero-match receipt returns an empty set.
 5. Call `assess_stream(&package, &input, &evidence)`. Pipelinr schedules the returned
    Enrichr requests and resumes with their retained replies. An accepted input
    restores through `StreamAssessmentInput::restore(bytes, accepted_sha256)`.

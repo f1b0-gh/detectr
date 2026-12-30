@@ -113,6 +113,8 @@ pub enum Violation {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("correlation {rule_id} requires a count above the per-group limit of {limit}")]
+    CountCapacity { rule_id: String, limit: usize },
     #[cfg(feature = "ursus")]
     #[error("Ursus snapshot execution failed")]
     Ursus(#[from] ursus::UrsusError),

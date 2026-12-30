@@ -4,7 +4,9 @@ use rsigma_eval::{
     CorrelationAction, CorrelationConfig, CorrelationEngine, CorrelationEventMode,
     TimestampFallback,
 };
-use rsigma_parser::{SigmaCollection, WindowMode};
+use rsigma_parser::{
+    ConditionOperator, CorrelationCondition, CorrelationType, SigmaCollection, WindowMode,
+};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -159,6 +161,28 @@ pub(crate) fn validate_profile(
             || groups.iter().any(|field| !valid_text(field))
         {
             return Err(Error::Contract(Violation::Rules));
+        }
+        // Numeric aggregate thresholds measure values, not the number of inputs.
+        if matches!(
+            rule.correlation_type,
+            CorrelationType::EventCount
+                | CorrelationType::ValueCount
+                | CorrelationType::Temporal
+                | CorrelationType::TemporalOrdered
+        ) && let CorrelationCondition::Threshold { predicates, .. } = &rule.condition
+            && predicates.iter().any(|(op, n)| {
+                let cap = config.group_limit() as u64;
+                match op {
+                    ConditionOperator::Gt => *n >= cap,
+                    ConditionOperator::Gte | ConditionOperator::Eq => *n > cap,
+                    _ => false,
+                }
+            })
+        {
+            return Err(Error::CountCapacity {
+                rule_id: id.into(),
+                limit: config.group_limit(),
+            });
         }
     }
     for (id, name) in collection

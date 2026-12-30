@@ -19,10 +19,26 @@ impl RetainedStreamReceipt {
     pub fn admit(bytes: &[u8], accepted_sha256: &str) -> Result<Self, Error> {
         let receipt: StreamReceipt = decode(bytes)?;
         let pin = digest(bytes);
-        let nanos = receipt.format == "detectr.stream-receipt/2";
+        let (nanos, scoped) = match receipt.format.as_str() {
+            "detectr.stream-receipt/1" => (false, false),
+            "detectr.stream-receipt/2" => (true, false),
+            "detectr.stream-receipt/5" => (false, true),
+            "detectr.stream-receipt/6" => (true, true),
+            _ => return Err(Error::Contract(Violation::Source)),
+        };
         if pin != accepted_sha256
-            || receipt.degraded.is_some()
-            || (!nanos && receipt.format != "detectr.stream-receipt/1")
+            || receipt.degraded.is_some() != scoped
+            || receipt.degraded_rules.is_empty() == scoped
+            || receipt.degraded_rules.len() > 8
+            || receipt.degraded_rules.iter().any(|id| !valid_text(id))
+            || receipt.degraded.is_some_and(|loss| {
+                loss.evicted_groups == 0
+                    || loss.first_eviction_offset >= receipt.to_offset
+                    || receipt
+                        .matches
+                        .iter()
+                        .all(|hit| receipt.degraded_rules.contains(&hit.rule_id))
+            })
             || (nanos && receipt.evaluated_at > i64::MAX as u64)
             || [
                 &receipt.package_sha256,
@@ -60,8 +76,8 @@ impl RetainedStreamReceipt {
         Ok(Self { receipt, pin })
     }
 
-    /// Binding is downstream of checkpoint acceptance. Missing source history
-    /// refuses assessment preparation without changing detector state.
+    /// Only bind matches from rules with complete history. The receipt pin
+    /// always covers every match, including those withheld from assessment.
     pub fn assessment_inputs(
         &self,
         package: &Package,
@@ -69,9 +85,21 @@ impl RetainedStreamReceipt {
     ) -> Result<Vec<StreamAssessmentInput>, Error> {
         let receipt = &self.receipt;
         let projection = &retained.projection;
-        let nanos = receipt.format == "detectr.stream-receipt/2";
+        let nanos = matches!(
+            receipt.format.as_str(),
+            "detectr.stream-receipt/2" | "detectr.stream-receipt/6"
+        );
         if (projection.format == "detectr.stream-events/2") != nanos
             || package.stream.is_none()
+            || (!receipt.degraded_rules.is_empty()
+                && (package
+                    .stream
+                    .as_ref()
+                    .is_none_or(|config| config.on_capacity != super::CapacityPolicy::EvictOldest)
+                    || !super::history::known_rules(
+                        &package.collection,
+                        receipt.degraded_rules.iter(),
+                    )))
             || package.pin() != receipt.package_sha256
             || receipt.tenant != projection.tenant
             || receipt.stream_id != projection.stream_id
@@ -86,6 +114,9 @@ impl RetainedStreamReceipt {
         let mut inputs = Vec::new();
         let mut total = 2usize;
         for matched in &receipt.matches {
+            if receipt.degraded_rules.contains(&matched.rule_id) {
+                continue;
+            }
             let keys = event_keys(matched)?;
             let mut events = Vec::with_capacity(keys.len());
             for (id, at) in keys {

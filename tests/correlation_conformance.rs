@@ -324,3 +324,33 @@ fn suppressed_matches_keep_accumulating_after_reset_and_late_work_cannot_change_
     )?;
     assert_emissions(&next.receipt.matches, &expected[1..], kind)
 }
+
+#[test]
+fn temporal_pressure_removes_the_oldest_contribution_even_on_tied_timestamps() -> Result {
+    let events = [
+        event("a", 10, "start", None),
+        event("b", 10, "start", None),
+        event("c", 10, "start", None),
+        event("d", 11, "finish", None),
+    ];
+    for kind in ["temporal", "temporal_ordered"] {
+        let mut doc: serde_json::Value = serde_json::from_slice(&package(kind, "", 0, false)?)?;
+        doc["stream"] = json!({"on_capacity":"evict_oldest","max_entries_per_group":1});
+        assert!(matches!(
+            Package::admit(&encode(&doc)?),
+            Err(Error::CountCapacity { .. })
+        ));
+        doc["stream"]["max_entries_per_group"] = json!(2);
+        verify_replay(
+            &encode(&doc)?,
+            &events,
+            &[Emission {
+                trigger: ("d", 11),
+                aggregate: 2.0,
+                refs: &[("b", 10), ("c", 10), ("d", 11)],
+            }],
+            kind,
+        )?;
+    }
+    Ok(())
+}
