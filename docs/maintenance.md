@@ -102,7 +102,7 @@ python3 scripts/prepare-dependencies.py --source ../rsigma-antalya \
   --upstream ../rsigma-antalya/local/upstream/rsigma
 ```
 
-For manual Cargo commands, use Rust 1.99.1 and a fresh owned directory.
+For manual Cargo commands, use Rust 1.101.0 and a fresh owned directory.
 
 ```sh
 mkdir -m 700 -p /tmp/detectr
