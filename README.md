@@ -14,7 +14,7 @@ in the manifest when optional features are disabled. See the [checkout
 layout](docs/maintenance.md#build-inputs) before starting. The [finding
 contract](finding-contract/Cargo.toml) can be tested independently.
 
-From the Detectr root with Rust 1.99.1, Git and Python 3.11 or later, prepare
+From the Detectr root with Rust 1.101.0, Git and Python 3.11 or later, prepare
 the private inputs in `../detectr-inputs/` and public dependencies in
 `local/dependencies/`. Existing checkouts are preserved.
 
